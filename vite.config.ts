@@ -28,6 +28,7 @@ export default defineConfig({
   server: {
     port: 5173,
     open: true,
+    allowedHosts: ['percolator.tail183822.ts.net'],
   },
   build: {
     outDir: 'build',
