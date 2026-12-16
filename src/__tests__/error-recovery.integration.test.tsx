@@ -95,7 +95,9 @@ describe('Error Recovery Integration Tests', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Player names must be different')).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /Player names must be different/i,
+      );
     });
 
     // 3. Fix the configuration and verify it works

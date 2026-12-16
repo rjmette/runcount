@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const projectRoot = resolve(new URL('..', import.meta.url).pathname);
+const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 const webBundle = join(projectRoot, 'build');
 const iosBundle = join(projectRoot, 'ios', 'App', 'App', 'public');
 const nativeOnlyFiles = new Set(['cordova.js', 'cordova_plugins.js']);

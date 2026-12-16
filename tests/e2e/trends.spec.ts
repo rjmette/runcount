@@ -78,7 +78,7 @@ test.describe('Trends page', () => {
 
     await expect(page.getByText('Average BPI')).toBeVisible();
     await expect(page.getByText('Win rate')).toBeVisible();
-    await expect(page.getByText('2 of 2 games')).toBeVisible();
+    await expect(page.getByText('2 won out of 2 decided')).toBeVisible();
 
     await expect(page.getByRole('button', { name: /BPI/ })).toHaveAttribute(
       'aria-pressed',
@@ -92,6 +92,6 @@ test.describe('Trends page', () => {
 
     // Switching player updates summary count
     await page.getByLabel('Trends player').selectOption('bob');
-    await expect(page.getByText('0 of 2 games')).toBeVisible();
+    await expect(page.getByText('0 won out of 2 decided')).toBeVisible();
   });
 });

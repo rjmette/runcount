@@ -5,3 +5,4 @@ coverage
 .husky/_/*
 .vscode
 package-lock.json
+android/app/src/main/assets/capacitor.plugins.json
