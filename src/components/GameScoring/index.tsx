@@ -14,7 +14,6 @@ import { useBreakFoulModal } from './hooks/useBreakFoulModal';
 import { useFoulFlow } from './hooks/useFoulFlow';
 import { useGameActions } from './hooks/useGameActions';
 import { useGameScoringHistory } from './hooks/useGameHistory';
-import { useLoginCloudSync } from './hooks/useLoginCloudSync';
 import { useParentStateSync } from './hooks/useParentStateSync';
 import { useScoringPersist, type ScoringPersistGame } from './hooks/useScoringPersist';
 import { useScoringSession } from './hooks/useScoringSession';
@@ -105,14 +104,6 @@ const GameScoring: React.FC<GameScoringProps> = ({
   });
 
   persistGameRef.current = persistGame;
-
-  useLoginCloudSync({
-    user: scoringUser,
-    gameId,
-    backend,
-    getGameState,
-    currentBreakingPlayerId,
-  });
 
   const { handleAddScore, handleAddFoul, handleAddSafety, handleAddMiss } =
     useGameActions({
@@ -308,16 +299,19 @@ const GameScoring: React.FC<GameScoringProps> = ({
       );
 
       if (gameId) {
-        saveGameState({
-          id: gameId,
-          date: new Date().toISOString(),
+        void persistGameHelper({
+          backend,
+          user: scoringUser,
+          saveGameState,
+          clearGameState,
+          gameId,
           players: updatedPlayerData,
           actions,
           breakingPlayerId: newBreakingPlayerId,
           completed: false,
           winner_id: null,
-          startTime: matchStartTime ?? undefined,
-          turnStartTime: newTurnStartTime,
+          matchStartTime: matchStartTime?.toISOString(),
+          turnStartTime: newTurnStartTime.toISOString(),
         });
       }
     },
@@ -327,6 +321,8 @@ const GameScoring: React.FC<GameScoringProps> = ({
       gameId,
       matchStartTime,
       scoringUser,
+      backend,
+      clearGameState,
       playerData,
       saveGameState,
       setActivePlayerIndex,

@@ -83,6 +83,7 @@ function gameFromRow(row) {
   if (!row) return null;
   return {
     id: row.gameId,
+    revision: row.revision,
     date: row.date,
     breakingPlayerId: row.breakingPlayerId,
     players: row.players ?? [],
@@ -244,7 +245,55 @@ async function putGame(env, userId, gameId, body) {
   } catch (e) {
     return error(400, e instanceof Error ? e.message : 'request body is invalid');
   }
-  await ddb.send(new PutCommand({ TableName: env.gamesTable, Item: row }));
+  const { revision, previousRevision } = body;
+  const valid = (value) =>
+    typeof value === 'string' && value.length > 0 && value.length <= 100;
+  if (
+    (revision !== undefined && !valid(revision)) ||
+    (previousRevision !== undefined &&
+      (!valid(previousRevision) || !revision || revision === previousRevision))
+  ) {
+    return error(400, 'Invalid game revision');
+  }
+  // Unversioned clients can still update legacy rows, never a versioned game.
+  if (revision) row.revision = revision;
+  const expected = previousRevision
+    ? '#rev = :previous'
+    : revision
+      ? 'attribute_not_exists(gameId)'
+      : 'attribute_not_exists(#rev)';
+  try {
+    await ddb.send(
+      new PutCommand({
+        TableName: env.gamesTable,
+        Item: row,
+        ConditionExpression: '(' + ACTIVE_GAME_FILTER + ') AND ' + expected,
+        ...(previousRevision || !revision
+          ? { ExpressionAttributeNames: { '#rev': 'revision' } }
+          : {}),
+        ExpressionAttributeValues: {
+          ':false': false,
+          ...(previousRevision ? { ':previous': previousRevision } : {}),
+        },
+      }),
+    );
+  } catch (err) {
+    if (err.name !== 'ConditionalCheckFailedException') throw err;
+    // A lost response can cause an identical request to be sent again.
+    const { Item } = await ddb.send(
+      new GetCommand({
+        TableName: env.gamesTable,
+        Key: { userId, gameId },
+        ConsistentRead: true,
+      }),
+    );
+    if (revision && Item?.revision === revision && !Item.deleted)
+      return { game: gameFromRow(Item) };
+    return error(
+      409,
+      'This match was changed or deleted elsewhere. Your changes remain on this device.',
+    );
+  }
   return { game: gameFromRow(row) };
 }
 
@@ -258,12 +307,14 @@ async function deleteGame(env, userId, gameId) {
   const existing = await ddb.send(
     new GetCommand({ TableName: env.gamesTable, Key: { userId, gameId } }),
   );
-  if (!existing.Item) return noContent();
+  // A pending first save may still be in flight. Keep a tombstone even then.
 
   await ddb.send(
     new PutCommand({
       TableName: env.gamesTable,
       Item: {
+        userId,
+        gameId,
         ...existing.Item,
         deleted: true,
         ttl: Math.floor(Date.now() / 1000) + SOFT_DELETE_TTL_SECONDS,

@@ -19,6 +19,8 @@ export const apiUrl = rawApiUrl?.replace(/\/$/, '') ?? '';
 export const isApiConfigured = apiUrl.length > 0;
 const API_REQUEST_TIMEOUT_MS = 15_000;
 
+export class GameConflictError extends Error {}
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
@@ -67,6 +69,10 @@ async function apiRequest<T>(
   }
 
   if (!res.ok) {
+    if (res.status === 409)
+      throw new GameConflictError(
+        'This match changed or was deleted elsewhere. Review your local copy.',
+      );
     if (res.status === 401) {
       throw new Error('Your session has expired. Please sign in again.');
     }

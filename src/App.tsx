@@ -3,6 +3,7 @@ import type { FC, ReactNode } from 'react';
 
 import { AwsAuthProvider, useAwsAuth } from './aws-auth/AwsAuthContext';
 import { createAwsBackend } from './backend/awsBackend';
+import { saveSnapshot } from './backend/gameWrites';
 import { GameRouter } from './components/GameRouter';
 import { Header } from './components/Header';
 import { Navigation } from './components/Navigation';
@@ -282,7 +283,7 @@ const AppContent: FC<AppContentProps> = ({
       return;
     try {
       const copies = copyDeviceGames(user);
-      if (user) for (const game of copies) await backend.saveGame(game, user);
+      if (user) for (const game of copies) await saveSnapshot(backend, user, game);
       window.location.reload();
     } catch {
       setAvailable(importCandidates(user).length);

@@ -9,7 +9,7 @@ import GameSummary from './GameSummary';
 
 /**
  * Post-game route: fetches the finished game (localStorage first, then the
- * cloud backend), keeps the save-after-login behaviour, and renders the
+ * cloud backend) and renders the
  * shared GameSummary in `post-game` context.
  */
 const GameStatistics: React.FC<GameStatisticsProps> = ({
@@ -21,7 +21,6 @@ const GameStatistics: React.FC<GameStatisticsProps> = ({
   const [gameData, setGameData] = useState<GameData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [savedToCloud, setSavedToCloud] = useState(false);
 
   useEffect(() => {
     const fetchGameData = async () => {
@@ -62,30 +61,6 @@ const GameStatistics: React.FC<GameStatisticsProps> = ({
 
     fetchGameData();
   }, [gameId, backend, user]);
-
-  // Effect to save game to cloud backend when user logs in
-  useEffect(() => {
-    if (user && gameData && !savedToCloud) {
-      const saveGameToCloud = async () => {
-        try {
-          console.log('Saving game to cloud backend after login on results screen');
-
-          const payload: GameData = {
-            ...gameData,
-            deleted: false,
-          };
-
-          await backend.saveGame(payload, user);
-          console.log('Successfully saved game to cloud backend after login');
-          setSavedToCloud(true);
-        } catch (err) {
-          console.error('Error saving game to cloud backend after login:', err);
-        }
-      };
-
-      saveGameToCloud();
-    }
-  }, [user, gameData, backend, savedToCloud]);
 
   if (loading) {
     return (

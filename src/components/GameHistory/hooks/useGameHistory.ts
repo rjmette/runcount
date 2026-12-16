@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 
+import { deleteSnapshot } from '../../../backend/gameWrites';
 import { useError } from '../../../context/ErrorContext';
 import { type GameData } from '../../../types/game';
 import { gameKey } from '../../../utils/gameStorage';
@@ -96,7 +97,7 @@ export const useGameHistory = ({ backend, user }: UseGameHistoryProps) => {
   const deleteGame = async (gameId: string) => {
     try {
       if (user) {
-        await backend.deleteGame(gameId);
+        await deleteSnapshot(backend, user, gameId);
       }
       localStorage.removeItem(gameKey(user, gameId));
 

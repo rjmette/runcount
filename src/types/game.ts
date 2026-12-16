@@ -34,6 +34,8 @@ export interface GameSettings {
 }
 
 export interface GameData {
+  revision?: string;
+  previousRevision?: string;
   id: string;
   date: Date | string;
   players: Player[];

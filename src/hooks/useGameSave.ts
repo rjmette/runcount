@@ -1,3 +1,5 @@
+import { saveSnapshot } from '../backend/gameWrites';
+import { GameConflictError } from '../lib/awsApiClient';
 import { gameKey } from '../utils/gameStorage';
 import { writeValidated } from '../utils/storage';
 
@@ -114,12 +116,15 @@ export const persistGameHelper = async (options: {
       payload.turnStartTime = turnStartTime;
     }
 
-    await backend.saveGame(payload, user);
+    await saveSnapshot(backend, user, payload);
   } catch (err) {
     console.error('Error saving game to cloud backend:', err);
     try {
       const evt = new CustomEvent('appError', {
-        detail: 'Network error during cloud save.',
+        detail:
+          err instanceof GameConflictError
+            ? err.message
+            : 'Network error during cloud save.',
       });
       window.dispatchEvent(evt);
     } catch (dispatchError) {

@@ -97,6 +97,39 @@ describe('AWS API handler', () => {
     },
   );
 
+  it('requires the prior revision and rejects stale or deleted writes', async () => {
+    const body = { revision: 'new', previousRevision: 'old' };
+    ddbMock
+      .on(PutCommand)
+      .rejects(
+        Object.assign(new Error('conflict'), { name: 'ConditionalCheckFailedException' }),
+      );
+    const save = () => handler(eventFor('PUT /games/{id}', { id: 'match', body }));
+    for (const [revision, deleted, status] of [
+      ['other', false, 409],
+      ['new', true, 409],
+      ['new', false, 200],
+    ]) {
+      ddbMock.on(GetCommand).resolves({ Item: { revision, deleted, gameId: 'match' } });
+      expect((await save()).statusCode).toBe(status);
+    }
+    expect(ddbMock.commandCalls(PutCommand)[0].args[0].input).toMatchObject({
+      ConditionExpression: expect.stringContaining('#rev = :previous'),
+      ExpressionAttributeValues: { ':previous': 'old', ':false': false },
+    });
+  });
+  it('blocks a delayed initial save after a delete', async () => {
+    ddbMock.on(GetCommand).resolves({});
+    ddbMock.on(PutCommand).resolves({});
+    await handler(eventFor('DELETE /games/{id}', { id: 'first' }));
+    await handler(eventFor('PUT /games/{id}', { id: 'first', body: { revision: 'v1' } }));
+    const [remove, create] = ddbMock.commandCalls(PutCommand);
+    expect(remove.args[0].input.Item.deleted).toBe(true);
+    expect(create.args[0].input.ConditionExpression).toContain(
+      'attribute_not_exists(gameId)',
+    );
+  });
+
   it('stores games under the authenticated Cognito user, ignoring body ownership', async () => {
     ddbMock.on(PutCommand).resolves({});
 
