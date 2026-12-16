@@ -5,6 +5,11 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
+      diagnose_only:
+        description: 'Check signing on main without building or uploading'
+        required: false
+        type: boolean
+        default: false
       marketing_version:
         description: 'Optional iOS marketing version (for example, 1.0.5)'
         required: false
@@ -18,14 +23,21 @@ env:
   NODE_VERSION: '22'
   APPLE_TEAM_ID: U4L88W98BS
 
+permissions:
+  contents: read
+
 jobs:
   build-and-upload:
-    runs-on: [self-hosted, macOS]
+    if: >-
+      (github.event_name == 'release' && github.event.action == 'published') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.diagnose_only)
+    runs-on: [self-hosted, macOS, runcount-testflight]
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           fetch-tags: true
           fetch-depth: 0
 
@@ -192,5 +204,22 @@ jobs:
           fi
 
       - name: Lock distribution signing keychain
+        if: always() && steps.signing.outcome == 'success'
+        run: bash scripts/prepare-ios-signing.sh lock
+
+  diagnose:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.diagnose_only
+    runs-on: [self-hosted, macOS, runcount-testflight]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Unlock existing distribution keychain
+        id: signing
+        run: bash scripts/prepare-ios-signing.sh
+      - name: Inspect runner and test unattended signing
+        run: python3 scripts/diagnose-ios-signing.py
+      - name: Lock distribution keychain
         if: always() && steps.signing.outcome == 'success'
         run: bash scripts/prepare-ios-signing.sh lock

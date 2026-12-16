@@ -10,6 +10,10 @@ Publishing a `vX.Y.Z` GitHub Release fans out three deployments in parallel:
 
 End-to-end takes ~10 minutes from `gh release create` to all three artifacts uploaded.
 
+## Mac runner access
+
+Require maintainer approval for all outside contributors on fork PRs. Review workflow edits before approving any run. The dedicated label routes work to the signing Mac but provides no access control. Only the TestFlight workflow should target that runner. Manual jobs require main. Published releases can build from the release tag. Use the diagnostic option below for signing checks without uploading.
+
 ## Cutting a release
 
 ```sh
@@ -43,7 +47,7 @@ The three workflows fire in parallel:
 
 ### Self-hosted Mac runner (percolator)
 
-- Registered on `rjmette/runcount` with labels `[self-hosted, macOS]` (separate runner directory from tiny-tanks; both coexist).
+- Registered on `rjmette/runcount` with labels `[self-hosted, macOS, runcount-testflight]` (separate runner directory from tiny-tanks; both coexist).
 - Xcode 26+ with iOS platform support installed.
 - Running as a launchd service; LaunchAgent plist has `SessionCreate` removed so codesign can reach the login keychain.
 - The shared runner stores the distribution identity in `beenbot-signing.keychain-db`.
@@ -155,8 +159,8 @@ For future failures:
 2. When no other job is using the shared distribution keychain, run the diagnostic:
 
    ```sh
-   gh workflow run diagnose-ios-signing.yml --ref main
-   gh run list --workflow diagnose-ios-signing.yml --limit 1
+   gh workflow run testflight.yml --ref main -f diagnose_only=true
+   gh run list --workflow testflight.yml --limit 1
    gh run view <run-id> --log
    ```
 
