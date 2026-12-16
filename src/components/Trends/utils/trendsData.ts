@@ -12,7 +12,7 @@ export interface PlayerTrendPoint {
   shootingPercentage: number;
   highRun: number;
   safetyEfficiency: number;
-  won: boolean;
+  won: boolean | null;
 }
 
 export interface PlayerOption {
@@ -32,6 +32,8 @@ export interface MetricSummary {
 
 export interface TrendsSummary {
   totalGames: number;
+  decidedGames: number;
+  undecidedGames: number;
   wins: number;
   winRate: number;
   bpi: MetricSummary;
@@ -106,6 +108,10 @@ export const buildPlayerTrendData = (
       const player = findPlayerInGame(game, playerNameKey(playerKey));
       if (!player) return null;
 
+      // Legacy records sometimes encode numeric player IDs as strings.
+      const winner = game.players.find(
+        (candidate) => String(candidate.id) === String(game.winner_id),
+      );
       const stats = calculatePlayerStats(player, game.actions ?? []);
       const timestamp = getGameTime(game);
 
@@ -117,7 +123,7 @@ export const buildPlayerTrendData = (
         shootingPercentage: stats.shootingPercentage,
         highRun: player.highRun,
         safetyEfficiency: stats.safetyEfficiency,
-        won: game.winner_id === player.id,
+        won: winner ? winner.id === player.id : null,
       } satisfies PlayerTrendPoint;
     })
     .filter((point): point is PlayerTrendPoint => point !== null)
@@ -161,12 +167,15 @@ const buildMetricSummary = (values: number[]): MetricSummary => {
 };
 
 export const buildTrendsSummary = (points: PlayerTrendPoint[]): TrendsSummary => {
+  const decidedGames = points.filter((point) => point.won !== null).length;
   const wins = points.filter((point) => point.won).length;
 
   return {
     totalGames: points.length,
     wins,
-    winRate: points.length === 0 ? 0 : wins / points.length,
+    decidedGames,
+    undecidedGames: points.length - decidedGames,
+    winRate: decidedGames === 0 ? 0 : wins / decidedGames,
     bpi: buildMetricSummary(points.map((point) => point.bpi)),
     shootingPercentage: buildMetricSummary(
       points.map((point) => point.shootingPercentage),

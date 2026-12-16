@@ -161,6 +161,43 @@ describe('buildPlayerTrendData', () => {
 });
 
 describe('buildTrendsSummary', () => {
+  test.each([0, '0'])(
+    'counts a win by ID %j and excludes a stopped game only from win rate',
+    (id) => {
+      const players = [buildPlayer({ id: 0 }), buildPlayer({ id: 1, name: 'Bob' })];
+      const games = [
+        createGame({ id: 'win', players, winner_id: id }),
+        createGame({ id: 'loss', players, winner_id: 1 }),
+        createGame({
+          id: 'stopped',
+          players: [{ ...players[0], highRun: 32 }, players[1]],
+          winner_id: null,
+        }),
+      ];
+      const points = buildPlayerTrendData(games, 'alice');
+      expect(buildTrendsSummary(points)).toMatchObject({
+        totalGames: 3,
+        decidedGames: 2,
+        undecidedGames: 1,
+        wins: 1,
+        winRate: 0.5,
+        highRun: { best: 32 },
+      });
+    },
+  );
+  test('does not count an absent or unknown winner as a loss', () => {
+    const games = [
+      createGame({ winner_id: null }),
+      createGame({ id: 'unknown', winner_id: 99 }),
+    ];
+    const points = buildPlayerTrendData(games, 'alice');
+    expect(points.map((point) => point.won)).toEqual([null, null]);
+    expect(buildTrendsSummary(points)).toMatchObject({
+      decidedGames: 0,
+      undecidedGames: 2,
+      winRate: 0,
+    });
+  });
   test('computes win rate and trend deltas across many games', () => {
     const points = Array.from({ length: 12 }, (_, index) => ({
       gameId: `g-${index}`,

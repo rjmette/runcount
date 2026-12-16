@@ -105,8 +105,15 @@ export const SummaryCards: FC<SummaryCardsProps> = ({ summary, hasEnoughForTrend
       />
       <Card
         title="Win rate"
-        value={summary.totalGames === 0 ? '—' : formatPercent(winRatePct, 0)}
-        subtitle={`${summary.wins} of ${summary.totalGames} games`}
+        value={summary.decidedGames === 0 ? '—' : formatPercent(winRatePct, 0)}
+        subtitle={[
+          `${summary.wins} won out of ${summary.decidedGames} decided`,
+          summary.undecidedGames > 0
+            ? String(summary.undecidedGames) + ' stopped or tied'
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' | ')}
       />
     </div>
   );

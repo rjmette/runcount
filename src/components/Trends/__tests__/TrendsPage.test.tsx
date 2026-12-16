@@ -71,6 +71,19 @@ describe('TrendsPage', () => {
     vi.restoreAllMocks();
   });
 
+  test('distinguishes an undecided record from a zero percent win rate', () => {
+    vi.spyOn(GameHistoryHook, 'useGameHistory').mockReturnValue({
+      games: [buildGame({ winner_id: null })],
+      loading: false,
+      error: '',
+      deleteGame: vi.fn(),
+    });
+    renderPage();
+    expect(screen.getByText(/1 stopped or tied/)).toBeInTheDocument();
+    expect(screen.getByText('Win rate').parentElement).toHaveTextContent(
+      /Win rate\s*\u2014/,
+    );
+  });
   test('shows empty state when there are no completed games', () => {
     vi.spyOn(GameHistoryHook, 'useGameHistory').mockReturnValue({
       games: [],
