@@ -90,15 +90,15 @@ export const persistGameHelper = async (options: {
     await saveSnapshot(backend, user, snapshot);
     if (completed && !savedLocally) clearGameState();
   } catch (err) {
+    // SaveStatus already shows pending uploads and offers a manual retry.
+    if (savedLocally && !(err instanceof GameConflictError)) return;
     console.error('Error saving game to cloud backend:', err);
     try {
       const evt = new CustomEvent('appError', {
         detail:
           err instanceof GameConflictError
             ? err.message
-            : savedLocally
-              ? 'Saved on device. Cloud sync will retry.'
-              : 'Game could not be saved. Keep this screen open.',
+            : 'Game could not be saved. Keep this screen open.',
       });
       window.dispatchEvent(evt);
     } catch (dispatchError) {

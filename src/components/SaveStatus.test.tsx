@@ -2,11 +2,86 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 
 import { retryPending, syncStatus } from '../backend/gameWrites';
 import { persistGameHelper } from '../hooks/useGameSave';
+import { GameConflictError } from '../lib/awsApiClient';
 import { createMockGameData } from '../testing/factories';
 
 import { SaveStatus } from './SaveStatus';
 
 import type { GameBackend } from '../backend/types';
+
+describe('save notifications', () => {
+  const onError = vi.fn();
+
+  beforeEach(() => {
+    localStorage.clear();
+    onError.mockClear();
+    window.addEventListener('appError', onError);
+  });
+
+  afterEach(() => {
+    window.removeEventListener('appError', onError);
+    vi.restoreAllMocks();
+  });
+
+  function setup(error: Error) {
+    const user = { id: 'offline-player' };
+    const saveGame = vi.fn().mockRejectedValue(error);
+    const backend = { saveGame } as unknown as GameBackend;
+    const game = createMockGameData({ id: crypto.randomUUID() });
+    render(<SaveStatus user={user} backend={backend} showSaved />);
+    const saveTurn = () =>
+      act(async () => {
+        await persistGameHelper({
+          backend,
+          user,
+          gameId: game.id,
+          players: game.players,
+          actions: game.actions,
+          completed: false,
+          winner_id: null,
+          saveGameState: vi.fn(),
+          clearGameState: vi.fn(),
+        });
+      });
+    return { saveTurn, saveGame };
+  }
+
+  it('keeps one pending status without error toasts across offline turns', async () => {
+    const { saveTurn, saveGame } = setup(new Error('offline'));
+    await saveTurn();
+    await saveTurn();
+    expect(onError).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('1 pending. Saved on device.');
+    expect(screen.getByRole('button', { name: 'Retry sync' })).toBeEnabled();
+    saveGame.mockResolvedValue(undefined);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(await screen.findByText('Synced')).toBeInTheDocument();
+  });
+
+  it('still warns about a conflicting cloud revision', async () => {
+    const { saveTurn } = setup(new GameConflictError('Game changed elsewhere'));
+    await saveTurn();
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: 'Game changed elsewhere' }),
+    );
+  });
+
+  it('still warns if neither the device nor the cloud can save', async () => {
+    const { saveTurn } = setup(new Error('unreachable'));
+    vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {
+      throw new Error('Storage full');
+    });
+    await saveTurn();
+    expect(screen.getByRole('alert')).toHaveTextContent('Device save failed');
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail: 'Game could not be saved. Keep this screen open.',
+      }),
+    );
+  });
+});
 
 it('recovers an offline finish for the same account on reconnect without duplicate submissions', async () => {
   localStorage.clear();
