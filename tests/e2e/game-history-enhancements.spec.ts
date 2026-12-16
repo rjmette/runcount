@@ -99,3 +99,31 @@ test.describe('Game history enhancements', () => {
     expect(jsonDownload.suggestedFilename()).toBe('runcount-game-history.json');
   });
 });
+
+test('reviews and deletes only the confirmed undecided match', async ({ page }) => {
+  await seedLocalHistory(page, [
+    ...gameHistory,
+    { ...gameHistory[2], id: 'stopped', completed: true },
+  ]);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start Game' }).waitFor();
+  await page.evaluate(() => window.dispatchEvent(new Event('switchToHistory')));
+  await page.getByRole('button', { name: 'Undecided' }).click();
+  const cards = page.getByTestId('game-list-item');
+  await expect(cards).toHaveCount(1);
+  const openDelete = async () => {
+    await cards.getByRole('button', { name: /Game options/ }).click();
+    await page.getByRole('menuitem', { name: /Delete game/ }).click();
+  };
+  await openDelete();
+  const dialog = page.getByRole('dialog', { name: 'Delete Game' });
+  await expect(dialog).toContainText('Dana 30 vs Eli 28');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(cards).toHaveCount(1);
+  await openDelete();
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(cards).toHaveCount(0);
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await expect(cards).toHaveCount(3);
+  await expect(page.getByText('Dana')).toBeVisible();
+});

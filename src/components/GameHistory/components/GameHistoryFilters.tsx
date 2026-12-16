@@ -24,6 +24,7 @@ interface GameHistoryFiltersProps {
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All' },
   { value: 'completed', label: 'Completed' },
+  { value: 'undecided', label: 'Undecided' },
   { value: 'in-progress', label: 'Live' },
 ] as const;
 
@@ -77,7 +78,7 @@ export const GameHistoryFilters: React.FC<GameHistoryFiltersProps> = ({
     </div>
 
     <div className="gh-chipwrap">
-      <div className="gh-chiprow" role="group" aria-label="Filter by status">
+      <div className="gh-chiprow flex-wrap" role="group" aria-label="Filter by status">
         {STATUS_OPTIONS.map((option) => (
           <button
             key={option.value}

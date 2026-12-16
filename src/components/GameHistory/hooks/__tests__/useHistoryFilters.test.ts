@@ -18,6 +18,7 @@ describe('useHistoryFilters', () => {
         createMockPlayer({ id: 2, name: 'Bob', score: 60 }),
       ],
       completed: true,
+      winner_id: 1,
     }),
     createMockGameData({
       id: 'game-live',

@@ -59,6 +59,26 @@ describe('historyEnhancements', () => {
     expect(filteredGames.map((game) => game.id)).toEqual(['matching']);
   });
 
+  test('separates stopped games from live games and wins including player zero', () => {
+    const players = [
+      createMockPlayer({ id: 0, name: 'Alice' }),
+      createMockPlayer({ id: 1, name: 'Bob' }),
+    ];
+    const games = [
+      createGame({ players, id: 'zero', winner_id: 0 }),
+      createGame({ players, id: 'legacy', winner_id: '0' }),
+      createGame({ players, id: 'stopped', winner_id: null }),
+      createGame({ players, id: 'live', completed: false, winner_id: null }),
+    ];
+    const ids = (gameType: 'completed' | 'undecided') =>
+      filterAndSortGames(
+        games,
+        { ...defaultHistoryFilters, gameType, opponent: 'bob' },
+        'date-desc',
+      ).map((game) => game.id);
+    expect(ids('undecided')).toEqual(['stopped']);
+    expect(ids('completed')).toEqual(['zero', 'legacy']);
+  });
   test('sorts by total score descending', () => {
     const games = [
       createGame({ id: 'low' }),

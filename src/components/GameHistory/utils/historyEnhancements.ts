@@ -11,7 +11,7 @@ export interface HistoryFilters {
   startDate: string;
   endDate: string;
   opponent: string;
-  gameType: 'all' | 'completed' | 'in-progress';
+  gameType: 'all' | 'completed' | 'undecided' | 'in-progress';
 }
 
 const getGameTimestamp = (game: GameData) => new Date(game.date).getTime();
@@ -52,7 +52,8 @@ export const filterAndSortGames = (
         game.players.some((player) => player.name.toLowerCase().includes(opponentSearch));
       const matchesGameType =
         filters.gameType === 'all' ||
-        (filters.gameType === 'completed' && game.completed) ||
+        (filters.gameType === 'completed' && game.completed && game.winner_id != null) ||
+        (filters.gameType === 'undecided' && game.completed && game.winner_id == null) ||
         (filters.gameType === 'in-progress' && !game.completed);
 
       return matchesStartDate && matchesEndDate && matchesOpponent && matchesGameType;

@@ -73,6 +73,7 @@ const GameHistory: React.FC<GameHistoryProps> = ({
     <div className="rcs-scope gh-root">
       <DeleteConfirmationModal
         isOpen={showDeleteConfirmation}
+        game={games.find((game) => game.id === gameToDelete)}
         onCancel={cancelDelete}
         onConfirm={() => gameToDelete && handleDeleteGame(gameToDelete)}
       />
