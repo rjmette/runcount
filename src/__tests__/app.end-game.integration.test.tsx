@@ -85,6 +85,23 @@ describe('App end-game flow', () => {
     });
   }, 15000);
 
+  test.each(['Alice', 'Bob'])(
+    'declares %s on a manual finish without changing scores',
+    async (name) => {
+      await startGame();
+      await userEvent.click(screen.getByRole('button', { name: 'End Game' }));
+      expect(screen.getByRole('radio', { name: 'No winner' })).toBeChecked();
+      await userEvent.click(screen.getByRole('radio', { name }));
+      await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+      await userEvent.click(screen.getByRole('button', { name: 'End Game' }));
+      expect(screen.getByRole('radio', { name: 'No winner' })).toBeChecked();
+      await userEvent.click(screen.getByRole('radio', { name }));
+      await userEvent.click(screen.getAllByRole('button', { name: 'End Game' }).at(-1)!);
+      expect(await screen.findByText(name + ' wins')).toBeInTheDocument();
+      expect(screen.getByText('Completed')).toBeInTheDocument();
+    },
+  );
+
   test('ends a game manually without hitting the error boundary', async () => {
     await startGame();
 

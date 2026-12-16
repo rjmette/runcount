@@ -10,7 +10,7 @@ interface EndGameModalProps {
   currentInning: number;
   actions: GameAction[];
   onClose: () => void;
-  onEndGame: () => void;
+  onEndGame: (winnerId: number | null) => void;
 }
 
 export const EndGameModal: React.FC<EndGameModalProps> = memo(
@@ -72,7 +72,7 @@ export const EndGameModal: React.FC<EndGameModalProps> = memo(
                 <div className="text-3xl sm:text-4xl mb-1 sm:mb-2">⏹️</div>
                 <h2 className="text-xl sm:text-2xl font-bold mb-1 sm:mb-2">End Game?</h2>
                 <p className="text-sm sm:text-base text-gray-600 dark:text-gray-300">
-                  Are you sure you want to end this game?
+                  Choose a winner if the result was agreed. Otherwise, leave it undecided.
                 </p>
               </div>
             )}
@@ -139,14 +139,48 @@ export const EndGameModal: React.FC<EndGameModalProps> = memo(
           </div>
 
           {/* Action Buttons */}
-          <div className="shrink-0 p-3 sm:p-4 bg-gray-50 dark:bg-gray-700 rounded-b-2xl">
+          <form
+            className="shrink-0 p-3 sm:p-4 bg-gray-50 dark:bg-gray-700 rounded-b-2xl"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const choice = new FormData(event.currentTarget).get('winner');
+              const selected = playerData.find((player) => String(player.id) === choice);
+              onEndGame(gameWinner?.id ?? selected?.id ?? null);
+            }}
+          >
+            {!gameWinner && (
+              <fieldset className="mb-3 text-sm dark:text-white">
+                <legend className="mb-1 font-semibold">
+                  Declare a winner (optional)
+                </legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {[{ id: null, name: 'No winner' }, ...playerData].map(
+                    ({ id, name }) => (
+                      <label
+                        key={id ?? 'none'}
+                        className="flex min-h-12 min-w-0 items-center gap-1.5 rounded-lg border border-gray-300 px-2 py-2 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-100 has-[:checked]:text-indigo-950"
+                      >
+                        <input
+                          type="radio"
+                          name="winner"
+                          value={id ?? ''}
+                          defaultChecked={id === null}
+                          className="shrink-0 accent-indigo-600"
+                        />
+                        <span className="min-w-0 break-words">{name}</span>
+                      </label>
+                    ),
+                  )}
+                </div>
+              </fieldset>
+            )}
             <button
-              onClick={onEndGame}
+              type="submit"
               className="w-full py-2.5 sm:py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors text-sm sm:text-base"
             >
               {isGameCompleted ? 'Continue' : 'End Game'}
             </button>
-          </div>
+          </form>
         </div>
       </div>
     );

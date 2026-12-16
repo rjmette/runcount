@@ -45,7 +45,7 @@ interface GameScoringModalsProps {
   onSelectConsecutivePenalty: (penalty: 'regular' | 'threeFoul') => void;
   onCancelConsecutivePenalty: () => void;
   onCloseEndGameModal: () => void;
-  onEndGame: () => void;
+  onEndGame: (winnerId: number | null) => void;
   onCloseBOTModal: () => void;
   onBOTSubmit: (botsValue: number) => void;
   onCloseAlertModal: () => void;

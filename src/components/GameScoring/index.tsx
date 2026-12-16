@@ -244,7 +244,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
     setShowBOTModal,
   });
 
-  const handleEndGame = () => {
+  const handleEndGame = (winnerId: number | null) => {
     // The target-reaching action already persisted the final score.
     if (gameWinner) {
       finishGame();
@@ -268,7 +268,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
         actions,
         breakingPlayerId: currentBreakingPlayerId,
         completed: true,
-        winner_id: null,
+        winner_id: winnerId,
       });
     } else {
       clearGameState();
