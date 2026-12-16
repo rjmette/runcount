@@ -5,6 +5,7 @@ import {
   buildPlayerTrendData,
   buildTrendsSummary,
   getTrendsPlayerOptions,
+  hasNameCollision,
   type PlayerOption,
   type PlayerTrendPoint,
   type TrendsSummary,
@@ -28,6 +29,7 @@ interface UseTrendsDataResult {
   trendPoints: PlayerTrendPoint[];
   summary: TrendsSummary;
   hasAnyCompletedGames: boolean;
+  hasAmbiguousGames: boolean;
 }
 
 export const useTrendsData = ({
@@ -70,6 +72,7 @@ export const useTrendsData = ({
     selectedPlayer,
     trendPoints,
     summary,
+    hasAmbiguousGames: games.some((game) => game.completed && hasNameCollision(game)),
     hasAnyCompletedGames: playerOptions.length > 0,
   };
 };

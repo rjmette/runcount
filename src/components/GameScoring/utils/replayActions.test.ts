@@ -32,6 +32,15 @@ const miss = (playerId: number): GameAction => ({
 });
 
 describe('replayActions', () => {
+  test('preserves separate legacy targets when player names differ only by case', () => {
+    const state = replayActions({
+      players: ['Ryan', 'ryan'],
+      playerTargetScores: { Ryan: 90, ryan: 60 },
+      breakingPlayerId: 1,
+      actions: [],
+    });
+    expect(state.playerData.map((player) => player.targetScore)).toEqual([90, 60]);
+  });
   test('replays a two-point opening break foul without advancing consecutive fouls', () => {
     const state = replay([
       foul({

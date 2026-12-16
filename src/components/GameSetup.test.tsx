@@ -14,7 +14,7 @@ describe('GameSetup Component', () => {
     vi.clearAllMocks();
     // Mock localStorage
     const localStorageMock = {
-      getItem: vi.fn(),
+      getItem: vi.fn().mockReturnValue(null),
       setItem: vi.fn(),
       removeItem: vi.fn(),
       clear: vi.fn(),
@@ -89,10 +89,39 @@ describe('GameSetup Component', () => {
     fireEvent.click(screen.getByRole('button', { name: /Start Game/i }));
 
     // Check for error message
-    expect(screen.getByText('Player names must be different')).toBeInTheDocument();
+    expect(screen.getByText(/Player names must be different/)).toBeInTheDocument();
     expect(mockStartGame).not.toHaveBeenCalled();
   });
 
+  test('rejects case variants and saves trimmed display names with their own targets', () => {
+    render(
+      <GamePersistProvider>
+        <GameSetup
+          startGame={mockStartGame}
+          lastPlayers={['Ryan', 'Bob']}
+          lastPlayerTargetScores={{ ' RYAN ': 75, bob: 60 }}
+        />
+      </GamePersistProvider>,
+    );
+    const change = (index: number, value: string) =>
+      fireEvent.change(screen.getByLabelText('Player ' + index + ' name'), {
+        target: { value },
+      });
+    const start = screen.getByRole('button', { name: /Start Game/i });
+    change(1, '  Ryan ');
+    change(2, 'ryAN ');
+    fireEvent.click(start);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Capitalization/);
+    expect(mockStartGame).not.toHaveBeenCalled();
+    change(2, ' Bob ');
+    fireEvent.click(start);
+    expect(mockStartGame).toHaveBeenCalledWith(
+      ['Ryan', 'Bob'],
+      { Ryan: 75, Bob: 60 },
+      0,
+      null,
+    );
+  });
   test('displays error when target scores are invalid', async () => {
     render(
       <GamePersistProvider>

@@ -1,4 +1,5 @@
 import { type GameAction, type Player } from '../../../types/game';
+import { targetForPlayer } from '../../../utils/playerNames';
 
 const THREE_FOUL_PENALTY = 15;
 
@@ -36,7 +37,7 @@ const createInitialPlayerData = (
     consecutiveFouls: 0,
     safeties: 0,
     missedShots: 0,
-    targetScore: playerTargetScores[name] || 100,
+    targetScore: targetForPlayer(playerTargetScores, name) || 100,
   }));
 
 export const replayActions = ({

@@ -1,4 +1,5 @@
 import { type GameData, type Player } from '../../../types/game';
+import { playerNameKey } from '../../../utils/playerNames';
 import { calculatePlayerStats } from '../../shared/stats';
 
 export type TrendMetric = 'bpi' | 'shootingPercentage' | 'highRun' | 'safetyEfficiency';
@@ -42,15 +43,19 @@ export interface TrendsSummary {
 const RECENT_WINDOW = 5;
 const TREND_EPSILON = 0.001;
 
-const normalizeName = (name: string) => name.trim().toLowerCase();
+export const hasNameCollision = (game: GameData) =>
+  new Set(game.players.map((player) => playerNameKey(player.name))).size !==
+  game.players.length;
 
 const getGameTime = (game: GameData) => new Date(game.date).getTime();
 
 const findPlayerInGame = (game: GameData, normalizedName: string): Player | undefined =>
-  game.players.find((player) => normalizeName(player.name) === normalizedName);
+  game.players.find((player) => playerNameKey(player.name) === normalizedName);
 
 export const getTrendsPlayerOptions = (games: GameData[]): PlayerOption[] => {
-  const completedGames = games.filter((game) => game.completed);
+  const completedGames = games.filter(
+    (game) => game.completed && !hasNameCollision(game),
+  );
   const map = new Map<
     string,
     { displayName: string; gameCount: number; mostRecent: number }
@@ -59,7 +64,7 @@ export const getTrendsPlayerOptions = (games: GameData[]): PlayerOption[] => {
   completedGames.forEach((game) => {
     const time = getGameTime(game);
     game.players.forEach((player) => {
-      const key = normalizeName(player.name);
+      const key = playerNameKey(player.name);
       if (!key) return;
       const existing = map.get(key);
       if (!existing) {
@@ -96,9 +101,9 @@ export const buildPlayerTrendData = (
   if (!playerKey) return [];
 
   return games
-    .filter((game) => game.completed)
+    .filter((game) => game.completed && !hasNameCollision(game))
     .map((game) => {
-      const player = findPlayerInGame(game, playerKey);
+      const player = findPlayerInGame(game, playerNameKey(playerKey));
       if (!player) return null;
 
       const stats = calculatePlayerStats(player, game.actions ?? []);

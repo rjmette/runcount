@@ -6,6 +6,7 @@ import {
 } from '../constants/gameSettings';
 import { useGamePersist } from '../context/GamePersistContext';
 import { type GameSetupProps } from '../types/game';
+import { playerNameKey, targetForPlayer } from '../utils/playerNames';
 
 import PlayerCard from './PlayerCard';
 
@@ -25,18 +26,17 @@ const GameSetup: React.FC<GameSetupProps> = ({
 
   useEffect(() => {
     if (lastPlayers && lastPlayers.length >= 2) {
-      setPlayer1(lastPlayers[0]);
-      setPlayer2(lastPlayers[1]);
-    }
-
-    if (lastPlayerTargetScores) {
-      if (lastPlayers && lastPlayers.length >= 2) {
-        if (lastPlayerTargetScores[lastPlayers[0]]) {
-          setPlayer1TargetScore(lastPlayerTargetScores[lastPlayers[0]]);
-        }
-        if (lastPlayerTargetScores[lastPlayers[1]]) {
-          setPlayer2TargetScore(lastPlayerTargetScores[lastPlayers[1]]);
-        }
+      setPlayer1(lastPlayers[0].trim());
+      setPlayer2(lastPlayers[1].trim());
+      if (lastPlayerTargetScores) {
+        setPlayer1TargetScore(
+          targetForPlayer(lastPlayerTargetScores, lastPlayers[0]) ??
+            DEFAULT_PLAYER1_TARGET,
+        );
+        setPlayer2TargetScore(
+          targetForPlayer(lastPlayerTargetScores, lastPlayers[1]) ??
+            DEFAULT_PLAYER2_TARGET,
+        );
       }
     }
 
@@ -53,8 +53,10 @@ const GameSetup: React.FC<GameSetupProps> = ({
       return;
     }
 
-    if (player1.trim() === player2.trim()) {
-      setError('Player names must be different');
+    if (playerNameKey(player1) === playerNameKey(player2)) {
+      setError(
+        'Player names must be different. Capitalization and spaces at the ends are ignored. Try adding a last initial.',
+      );
       return;
     }
 
@@ -64,12 +66,17 @@ const GameSetup: React.FC<GameSetupProps> = ({
     }
 
     const playerTargetScores: Record<string, number> = {
-      [player1]: player1TargetScore,
-      [player2]: player2TargetScore,
+      [player1.trim()]: player1TargetScore,
+      [player2.trim()]: player2TargetScore,
     };
 
     clearGameState();
-    startGame([player1, player2], playerTargetScores, breakingPlayerId, null);
+    startGame(
+      [player1.trim(), player2.trim()],
+      playerTargetScores,
+      breakingPlayerId,
+      null,
+    );
   };
 
   return (
@@ -89,7 +96,10 @@ const GameSetup: React.FC<GameSetupProps> = ({
 
       {/* Error Message */}
       {error && (
-        <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 px-4 py-3 rounded-xl mb-4 text-sm">
+        <div
+          role="alert"
+          className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 px-4 py-3 rounded-xl mb-4 text-sm"
+        >
           {error}
         </div>
       )}

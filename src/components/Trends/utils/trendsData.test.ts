@@ -47,6 +47,20 @@ const createGame = (overrides: Partial<GameData> = {}): GameData => ({
 });
 
 describe('getTrendsPlayerOptions', () => {
+  test('skips ambiguous legacy matches without modifying either result', () => {
+    const ambiguous = createGame({
+      players: [buildPlayer(), buildPlayer({ id: 2, name: ' ALICE ' })],
+    });
+    const before = structuredClone(ambiguous);
+    const games = [ambiguous, createGame({ id: 'clear' })];
+    expect(getTrendsPlayerOptions(games).find((p) => p.key === 'alice')?.gameCount).toBe(
+      1,
+    );
+    expect(buildPlayerTrendData(games, ' Alice ').map((p) => p.gameId)).toEqual([
+      'clear',
+    ]);
+    expect(ambiguous).toEqual(before);
+  });
   test('returns players from completed games sorted by frequency', () => {
     const games: GameData[] = [
       createGame({

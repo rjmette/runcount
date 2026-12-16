@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
 import { type Player, type GameAction, type GameData } from '../../../types/game';
+import { targetForPlayer } from '../../../utils/playerNames';
 import { replayActions } from '../utils/replayActions';
 
 interface UseScoringSessionProps {
@@ -134,7 +135,7 @@ export const useScoringSession = ({
         consecutiveFouls: 0,
         safeties: 0,
         missedShots: 0,
-        targetScore: playerTargetScores[name] || 100,
+        targetScore: targetForPlayer(playerTargetScores, name) || 100,
       }));
 
       setPlayerData(initialPlayerData);

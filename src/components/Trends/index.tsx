@@ -51,6 +51,7 @@ const TrendsPage: FC<TrendsPageProps> = ({ backend, user, onStartNewGame }) => {
     trendPoints,
     summary,
     hasAnyCompletedGames,
+    hasAmbiguousGames,
   } = useTrendsData({ backend, user });
 
   const [visibleMetrics, setVisibleMetrics] = useState<TrendMetric[]>(() =>
@@ -120,13 +121,21 @@ const TrendsPage: FC<TrendsPageProps> = ({ backend, user, onStartNewGame }) => {
         </button>
       </div>
 
+      {hasAmbiguousGames && (
+        <p className="mb-4 text-sm text-gray-600 dark:text-gray-300">
+          Trends excludes games where both names match after ignoring capitalization and
+          extra spaces. You can still view those games in History.
+        </p>
+      )}
       {!hasAnyCompletedGames ? (
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-8 text-center text-gray-700 dark:text-gray-300">
-          <p className="text-lg font-medium mb-2">No completed games yet</p>
-          <p className="text-sm">
-            Finish a game to start building your performance trends.
-          </p>
-        </div>
+        hasAmbiguousGames ? null : (
+          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-8 text-center text-gray-700 dark:text-gray-300">
+            <p className="text-lg font-medium mb-2">No completed games yet</p>
+            <p className="text-sm">
+              Finish a game to start building your performance trends.
+            </p>
+          </div>
+        )
       ) : (
         <div className="space-y-4">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4 flex flex-wrap items-center justify-between gap-4">
