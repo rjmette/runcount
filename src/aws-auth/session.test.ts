@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const browserOpen = vi.fn();
 const browserClose = vi.fn();
 const appAddListener = vi.fn();
+const getLaunchUrl = vi.fn();
 const isNativePlatform = vi.fn(() => false);
 
 vi.mock('@capacitor/core', () => ({
@@ -20,6 +21,7 @@ vi.mock('@capacitor/browser', () => ({
 
 vi.mock('@capacitor/app', () => ({
   App: {
+    getLaunchUrl: () => getLaunchUrl(),
     addListener: (
       event: string,
       handler: (event: { url: string }) => void | Promise<void>,
@@ -60,6 +62,7 @@ describe('AWS auth session', () => {
     browserOpen.mockReset().mockResolvedValue(undefined);
     browserClose.mockReset().mockResolvedValue(undefined);
     appAddListener.mockReset().mockResolvedValue({ remove: vi.fn() });
+    getLaunchUrl.mockReset().mockResolvedValue(undefined);
   });
 
   it('rejects a callback with a mismatched PKCE state before token exchange', async () => {
@@ -84,9 +87,10 @@ describe('AWS auth session', () => {
 
   it('completes a native deep-link callback with the custom-scheme redirect_uri', async () => {
     isNativePlatform.mockReturnValue(true);
-    sessionStorage.setItem(
+    localStorage.setItem(
       PKCE_STORAGE_KEY,
       JSON.stringify({
+        expiresAt: Date.now() + 60000,
         verifier: 'verifier-native',
         state: 'native-state',
         returnTo: '/scoreboard',
@@ -142,7 +146,7 @@ describe('AWS auth session', () => {
       `redirect_uri=${encodeURIComponent('runcount://auth/callback')}`,
     );
     expect(assignSpy).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem(PKCE_STORAGE_KEY)).toContain('verifier');
+    expect(localStorage.getItem(PKCE_STORAGE_KEY)).toContain('verifier');
   });
 
   it('keeps the web authorize flow on window.location.assign', async () => {
@@ -179,9 +183,10 @@ describe('AWS auth session', () => {
       },
     );
 
-    sessionStorage.setItem(
+    localStorage.setItem(
       PKCE_STORAGE_KEY,
       JSON.stringify({
+        expiresAt: Date.now() + 60000,
         verifier: 'verifier-listener',
         state: 'listener-state',
         returnTo: '/home',
@@ -204,6 +209,7 @@ describe('AWS auth session', () => {
 
     const onSignInComplete = vi.fn();
     const onSignInError = vi.fn();
+    browserClose.mockReturnValue(new Promise(() => {}));
     await registerNativeAuthDeepLinkListener({ onSignInComplete, onSignInError });
 
     expect(appAddListener).toHaveBeenCalledWith('appUrlOpen', expect.any(Function));
@@ -214,6 +220,49 @@ describe('AWS auth session', () => {
     expect(browserClose).toHaveBeenCalled();
     expect(onSignInComplete).toHaveBeenCalledWith('/home');
     expect(onSignInError).not.toHaveBeenCalled();
+  });
+
+  it('recovers the matching launch URL after the native WebView restarts', async () => {
+    isNativePlatform.mockReturnValue(true);
+    await startAwsSignIn();
+    const state = new URL(browserOpen.mock.calls[0][0].url).searchParams.get('state');
+    sessionStorage.clear();
+    getLaunchUrl.mockResolvedValue({
+      url: `runcount://auth/callback?code=test&state=${state}`,
+    });
+    const fetchSpy = vi.fn().mockResolvedValue(
+      Response.json({
+        id_token: 'id',
+        access_token: 'access',
+        expires_in: 3600,
+      }),
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    const handlers = { onSignInComplete: vi.fn(), onSignInError: vi.fn() };
+    await registerNativeAuthDeepLinkListener(handlers);
+    expect(handlers.onSignInComplete).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(PKCE_STORAGE_KEY)).toBeNull();
+    await registerNativeAuthDeepLinkListener(handlers);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects expired native attempts before exchanging the code', async () => {
+    isNativePlatform.mockReturnValue(true);
+    localStorage.setItem(
+      PKCE_STORAGE_KEY,
+      JSON.stringify({
+        state: 'expired',
+        verifier: 'test',
+        expiresAt: Date.now() - 1,
+      }),
+    );
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    await expect(
+      completeAwsCallback('runcount://auth/callback?code=test&state=expired'),
+    ).rejects.toThrow('Invalid auth callback');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(localStorage.getItem(PKCE_STORAGE_KEY)).toBeNull();
   });
 
   describe('getFreshIdToken', () => {

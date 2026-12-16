@@ -8,6 +8,8 @@ import React, {
   useState,
 } from 'react';
 
+import { useError } from '../context/ErrorContext';
+
 import {
   changePassword,
   confirmForgotPassword,
@@ -61,6 +63,7 @@ export const AwsAuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const sessionRef = useRef<AppSession | null>(null);
+  const { addError } = useError();
   const [user, setUser] = useState<AppUser | null>(null);
   const [session, setSession] = useState<AppSession | null>(null);
   const [loading, setLoading] = useState(true);
@@ -125,8 +128,13 @@ export const AwsAuthProvider: React.FC<{ children: React.ReactNode }> = ({
           window.history.replaceState({}, document.title, returnTo);
           setLoading(false);
         },
-        onSignInError: () => {
+        onSignInError: (error) => {
           if (cancelled) return;
+          addError(
+            error.message.startsWith('Invalid auth callback')
+              ? 'This sign-in attempt expired or did not match. Start Google sign-in again.'
+              : 'RunCount could not finish Google sign-in. Check your connection and try again.',
+          );
           setLoading(false);
         },
         onLogoutComplete: () => {
@@ -147,7 +155,7 @@ export const AwsAuthProvider: React.FC<{ children: React.ReactNode }> = ({
       cancelled = true;
       void listener?.remove();
     };
-  }, [applySession]);
+  }, [addError, applySession]);
 
   const signIn = useCallback(async () => {
     await startAwsSignIn();

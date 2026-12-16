@@ -25,6 +25,7 @@ import type { AppSession, AppUser } from '../types/auth';
 type NativeDeepLinkListener = Awaited<ReturnType<typeof App.addListener>>;
 
 const PKCE_STORAGE_KEY = 'runcount.auth.pkce';
+const NATIVE_PKCE_TTL_MS = 10 * 60 * 1000;
 const MOCK_USER_STORAGE_KEY = 'runcount.auth.mock-user';
 
 interface PendingPkce {
@@ -34,16 +35,34 @@ interface PendingPkce {
 }
 
 function stashPkce(pending: PendingPkce): void {
+  // The OS can recreate the native WebView while the browser is open.
+  if (Capacitor.isNativePlatform()) {
+    localStorage.setItem(
+      PKCE_STORAGE_KEY,
+      JSON.stringify({
+        ...pending,
+        expiresAt: Date.now() + NATIVE_PKCE_TTL_MS,
+      }),
+    );
+    return;
+  }
   sessionStorage.setItem(PKCE_STORAGE_KEY, JSON.stringify(pending));
 }
 
-function takePkce(): PendingPkce | null {
-  const raw = sessionStorage.getItem(PKCE_STORAGE_KEY);
+function readPkce(): PendingPkce | null {
+  const native = Capacitor.isNativePlatform();
+  const storage = native ? localStorage : sessionStorage;
+  const raw = storage.getItem(PKCE_STORAGE_KEY);
   if (!raw) return null;
-  sessionStorage.removeItem(PKCE_STORAGE_KEY);
   try {
-    return JSON.parse(raw) as PendingPkce;
+    const pending = JSON.parse(raw) as PendingPkce & { expiresAt?: number };
+    if (native && (!pending.expiresAt || pending.expiresAt <= Date.now())) {
+      storage.removeItem(PKCE_STORAGE_KEY);
+      return null;
+    }
+    return pending;
   } catch {
+    storage.removeItem(PKCE_STORAGE_KEY);
     return null;
   }
 }
@@ -132,6 +151,7 @@ export async function signOutAws(): Promise<void> {
   }
 
   clearTokens();
+  if (Capacitor.isNativePlatform()) localStorage.removeItem(PKCE_STORAGE_KEY);
   const params = new URLSearchParams({
     client_id: cognitoConfig.clientId,
     logout_uri: getOAuthLogoutUri(),
@@ -208,11 +228,13 @@ async function runAwsCallback(callbackUrl?: string): Promise<string> {
 
   const code = params.get('code');
   const state = params.get('state');
-  const pending = takePkce();
+  const pending = readPkce();
+  if (!Capacitor.isNativePlatform()) sessionStorage.removeItem(PKCE_STORAGE_KEY);
   if (!code || !state || !pending || pending.state !== state) {
     throw new Error('Invalid auth callback. Try signing in again.');
   }
 
+  if (Capacitor.isNativePlatform()) localStorage.removeItem(PKCE_STORAGE_KEY);
   const tokens = await exchangeCodeForTokens(code, pending.verifier);
   saveTokens(tokens);
   return pending.returnTo && pending.returnTo !== '/auth/callback'
@@ -237,13 +259,10 @@ export async function registerNativeAuthDeepLinkListener(
     return null;
   }
 
-  return App.addListener('appUrlOpen', async ({ url }) => {
+  const handleUrl = async ({ url }: { url: string }) => {
     if (isNativeAuthCallbackUrl(url)) {
-      try {
-        await Browser.close();
-      } catch {
-        // Browser may already be closed.
-      }
+      // Dismissing a native browser may never resolve if iOS already dismissed it.
+      void Browser.close().catch(() => undefined);
       try {
         const returnTo = await completeAwsCallback(url);
         handlers.onSignInComplete(returnTo);
@@ -261,5 +280,21 @@ export async function registerNativeAuthDeepLinkListener(
       }
       handlers.onLogoutComplete?.();
     }
-  });
+  };
+  const listener = await App.addListener('appUrlOpen', handleUrl);
+  // A cold launch can precede listener registration. Ignore old launch URLs
+  // unless they belong to this pending sign-in.
+  if (readPkce()) {
+    const launch = await App.getLaunchUrl().catch(() => undefined);
+    const pending = readPkce();
+    if (
+      launch &&
+      isNativeAuthCallbackUrl(launch.url) &&
+      pending?.state &&
+      callbackSearchParams(launch.url).get('state') === pending.state
+    ) {
+      await handleUrl(launch);
+    }
+  }
+  return listener;
 }
