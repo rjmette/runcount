@@ -15,9 +15,12 @@ describe('useGameHistory', () => {
       listGames: vi.fn(),
       deleteGame: vi.fn(),
     };
-    localStorage.setItem(`runcount_game_${validGame.id}`, JSON.stringify(validGame));
     localStorage.setItem(
-      'runcount_game_invalid',
+      `guest:runcount_game_${validGame.id}`,
+      JSON.stringify(validGame),
+    );
+    localStorage.setItem(
+      'guest:runcount_game_invalid',
       JSON.stringify({ id: 'invalid-game', players: [] }),
     );
 
@@ -30,6 +33,24 @@ describe('useGameHistory', () => {
     expect(backend.listGames).not.toHaveBeenCalled();
     expect(result.current.games).toEqual([validGame]);
     expect(result.current.error).toBe('');
+  });
+
+  test('ignores delayed account history after switching to guest', async () => {
+    let finish!: (games: ReturnType<typeof createMockGameData>[]) => void;
+    const backend = {
+      listGames: () =>
+        new Promise<ReturnType<typeof createMockGameData>[]>((resolve) => {
+          finish = resolve;
+        }),
+    };
+    const { result, rerender } = renderHook(
+      ({ user }: { user: { id: string } | null }) =>
+        useGameHistory({ backend: backend as never, user }),
+      { initialProps: { user: { id: 'a' } } as { user: { id: string } | null } },
+    );
+    rerender({ user: null });
+    await act(async () => finish([createMockGameData()]));
+    expect(result.current.games).toEqual([]);
   });
 
   test('passes authenticated user to backend queries', async () => {
@@ -74,7 +95,7 @@ describe('useGameHistory', () => {
       listGames: vi.fn(),
       deleteGame: vi.fn().mockResolvedValue(undefined),
     };
-    localStorage.setItem(`runcount_game_${game.id}`, JSON.stringify(game));
+    localStorage.setItem(`guest:runcount_game_${game.id}`, JSON.stringify(game));
 
     const { result } = renderHook(() =>
       useGameHistory({ backend: backend as never, user: null }),
@@ -87,7 +108,7 @@ describe('useGameHistory', () => {
     });
 
     expect(backend.deleteGame).not.toHaveBeenCalled();
-    expect(localStorage.getItem(`runcount_game_${game.id}`)).toBeNull();
+    expect(localStorage.getItem(`guest:runcount_game_${game.id}`)).toBeNull();
     expect(result.current.games).toEqual([]);
   });
 
@@ -98,7 +119,7 @@ describe('useGameHistory', () => {
       deleteGame: vi.fn().mockResolvedValue(undefined),
     };
     const user = { id: 'user-1' };
-    localStorage.setItem(`runcount_game_${game.id}`, JSON.stringify(game));
+    localStorage.setItem(`account:user-1:runcount_game_${game.id}`, JSON.stringify(game));
 
     const { result } = renderHook(() =>
       useGameHistory({ backend: backend as never, user: user as never }),
@@ -111,7 +132,7 @@ describe('useGameHistory', () => {
     });
 
     expect(backend.deleteGame).toHaveBeenCalledWith(game.id);
-    expect(localStorage.getItem(`runcount_game_${game.id}`)).toBeNull();
+    expect(localStorage.getItem(`account:user-1:runcount_game_${game.id}`)).toBeNull();
     expect(result.current.games).toEqual([]);
   });
 

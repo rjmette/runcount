@@ -1,3 +1,4 @@
+import { gameKey } from '../utils/gameStorage';
 import { writeValidated } from '../utils/storage';
 
 import type { GameBackend } from '../backend/types';
@@ -64,7 +65,8 @@ export const persistGameHelper = async (options: {
     });
   }
 
-  const savedLocally = writeValidated(`runcount_game_${gameId}`, {
+  const savedLocally = writeValidated(gameKey(user, gameId), {
+    owner_id: user?.id,
     id: gameId,
     date: new Date().toISOString(),
     players,

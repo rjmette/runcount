@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
 import { type GameStatisticsProps, type GameData } from '../types/game';
+import { gameKey } from '../utils/gameStorage';
 import { isValidGameData } from '../utils/gameValidation';
 import { readValidated } from '../utils/storage';
 
@@ -37,11 +38,7 @@ const GameStatistics: React.FC<GameStatisticsProps> = ({
 
         // First try to get game from localStorage if available.
         // readValidated parses, validates the shape, and clears corrupt entries.
-        const localGameData = readValidated(
-          `runcount_game_${gameId}`,
-          isValidGameData,
-          null,
-        );
+        const localGameData = readValidated(gameKey(user, gameId), isValidGameData, null);
         if (localGameData) {
           console.log('Found valid game in localStorage');
           setGameData(localGameData as GameData);
@@ -64,7 +61,7 @@ const GameStatistics: React.FC<GameStatisticsProps> = ({
     };
 
     fetchGameData();
-  }, [gameId, backend]);
+  }, [gameId, backend, user]);
 
   // Effect to save game to cloud backend when user logs in
   useEffect(() => {

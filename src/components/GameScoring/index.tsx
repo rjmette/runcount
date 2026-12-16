@@ -3,6 +3,7 @@ import React, { useState, useCallback, useRef } from 'react';
 import { useGamePersist } from '../../context/GamePersistContext';
 import { persistGameHelper } from '../../hooks/useGameSave';
 import { type GameScoringProps } from '../../types/game';
+import { storageScope } from '../../utils/gameStorage';
 import PlayerScoreCard from '../PlayerScoreCard';
 
 import { GameScoringActions } from './components/GameScoringActions';
@@ -302,7 +303,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
       setPlayerData(updatedPlayerData);
 
       localStorage.setItem(
-        'runcount_lastBreakingPlayerId',
+        storageScope(scoringUser) + 'runcount_lastBreakingPlayerId',
         JSON.stringify(newBreakingPlayerId),
       );
 
@@ -325,6 +326,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
       currentInning,
       gameId,
       matchStartTime,
+      scoringUser,
       playerData,
       saveGameState,
       setActivePlayerIndex,

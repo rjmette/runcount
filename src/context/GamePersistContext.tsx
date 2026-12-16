@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState } from 'react';
 
 import { type GameData, type GameSettings } from '../types/game';
+import { storageScope } from '../utils/gameStorage';
 import {
   isValidGameData,
   isValidGameSettings,
@@ -22,38 +23,31 @@ const GamePersistContext = createContext<GamePersistContextType | undefined>(und
 export const ACTIVE_GAME_STORAGE_KEY = 'runcount_active_game';
 export const GAME_SETTINGS_STORAGE_KEY = 'runcount_game_settings';
 
-export const GamePersistProvider: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
+export const GamePersistProvider: React.FC<{
+  children: React.ReactNode;
+  scope?: string;
+}> = ({ children, scope = storageScope() }) => {
+  const activeKey = scope + ACTIVE_GAME_STORAGE_KEY;
+  const settingsKey = scope + GAME_SETTINGS_STORAGE_KEY;
   const [hasActiveGame, setHasActiveGame] = useState<boolean>(() => {
-    const storedGame = readValidated(
-      ACTIVE_GAME_STORAGE_KEY,
-      isValidGameData,
-      null,
-      migrateGameData,
-    );
+    const storedGame = readValidated(activeKey, isValidGameData, null, migrateGameData);
     if (!storedGame) return false;
     // Clean up if completed
     if (storedGame.completed) {
-      safeRemove(ACTIVE_GAME_STORAGE_KEY);
+      safeRemove(activeKey);
       return false;
     }
     return true;
   });
 
   const saveGameState = (gameData: GameData) => {
-    if (writeValidated(ACTIVE_GAME_STORAGE_KEY, gameData)) {
+    if (writeValidated(activeKey, gameData)) {
       setHasActiveGame(true);
     }
   };
 
   const getGameState = (): GameData | null => {
-    const parsedData = readValidated(
-      ACTIVE_GAME_STORAGE_KEY,
-      isValidGameData,
-      null,
-      migrateGameData,
-    );
+    const parsedData = readValidated(activeKey, isValidGameData, null, migrateGameData);
     if (!parsedData) return null;
 
     // Convert string dates back to Date objects (validation already passed)
@@ -78,16 +72,16 @@ export const GamePersistProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const clearGameState = () => {
-    safeRemove(ACTIVE_GAME_STORAGE_KEY);
+    safeRemove(activeKey);
     setHasActiveGame(false);
   };
 
   const saveGameSettings = (settings: GameSettings) => {
-    writeValidated(GAME_SETTINGS_STORAGE_KEY, settings);
+    writeValidated(settingsKey, settings);
   };
 
   const getGameSettings = (): GameSettings | null =>
-    readValidated(GAME_SETTINGS_STORAGE_KEY, isValidGameSettings, null);
+    readValidated(settingsKey, isValidGameSettings, null);
 
   return (
     <GamePersistContext.Provider

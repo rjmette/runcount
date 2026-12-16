@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 
 import { DEFAULT_SHOT_CLOCK_SECONDS } from '../constants/gameSettings';
+import { storageScope } from '../utils/gameStorage';
 import {
   isFiniteNumber,
   isNullableFiniteNumber,
@@ -17,22 +18,22 @@ import {
  * All reads go through validated storage helpers so corrupt or wrong-shaped
  * localStorage entries fall back to defaults instead of crashing the app.
  */
-export const useGameSettings = () => {
+export const useGameSettings = (scope = storageScope()) => {
   const [lastPlayers, setLastPlayers] = useState<string[]>(() =>
-    readValidated('runcount_lastPlayers', isStringArray, []),
+    readValidated(scope + 'runcount_lastPlayers', isStringArray, []),
   );
 
   const [lastPlayerTargetScores, setLastPlayerTargetScores] = useState<
     Record<string, number>
-  >(() => readValidated('runcount_lastPlayerTargetScores', isNumberRecord, {}));
+  >(() => readValidated(scope + 'runcount_lastPlayerTargetScores', isNumberRecord, {}));
 
   const [lastBreakingPlayerId, setLastBreakingPlayerId] = useState<number>(() =>
-    readValidated('runcount_lastBreakingPlayerId', isFiniteNumber, 0),
+    readValidated(scope + 'runcount_lastBreakingPlayerId', isFiniteNumber, 0),
   );
 
   const [lastShotClockSeconds, setLastShotClockSeconds] = useState<number | null>(() =>
     readValidated(
-      'runcount_lastShotClockSeconds',
+      scope + 'runcount_lastShotClockSeconds',
       isNullableFiniteNumber,
       DEFAULT_SHOT_CLOCK_SECONDS,
     ),
@@ -41,23 +42,23 @@ export const useGameSettings = () => {
   // Persist game settings to localStorage
   useEffect(() => {
     if (lastPlayers.length > 0) {
-      writeValidated('runcount_lastPlayers', lastPlayers);
+      writeValidated(scope + 'runcount_lastPlayers', lastPlayers);
     }
-  }, [lastPlayers]);
+  }, [scope, lastPlayers]);
 
   useEffect(() => {
     if (Object.keys(lastPlayerTargetScores).length > 0) {
-      writeValidated('runcount_lastPlayerTargetScores', lastPlayerTargetScores);
+      writeValidated(scope + 'runcount_lastPlayerTargetScores', lastPlayerTargetScores);
     }
-  }, [lastPlayerTargetScores]);
+  }, [scope, lastPlayerTargetScores]);
 
   useEffect(() => {
-    writeValidated('runcount_lastBreakingPlayerId', lastBreakingPlayerId);
-  }, [lastBreakingPlayerId]);
+    writeValidated(scope + 'runcount_lastBreakingPlayerId', lastBreakingPlayerId);
+  }, [scope, lastBreakingPlayerId]);
 
   useEffect(() => {
-    writeValidated('runcount_lastShotClockSeconds', lastShotClockSeconds);
-  }, [lastShotClockSeconds]);
+    writeValidated(scope + 'runcount_lastShotClockSeconds', lastShotClockSeconds);
+  }, [scope, lastShotClockSeconds]);
 
   return {
     lastPlayers,

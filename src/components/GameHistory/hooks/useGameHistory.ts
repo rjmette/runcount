@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 
 import { useError } from '../../../context/ErrorContext';
 import { type GameData } from '../../../types/game';
+import { gameKey } from '../../../utils/gameStorage';
 import { isValidGameData } from '../../../utils/gameValidation';
 import { readValidated } from '../../../utils/storage';
 
@@ -13,10 +14,10 @@ interface UseGameHistoryProps {
   user: AppUser | null;
 }
 
-const LOCAL_GAME_PREFIX = 'runcount_game_';
+const LOCAL_GAME_PREFIX = gameKey(null);
 
 const isLocalGameKey = (key: string) =>
-  key.startsWith(LOCAL_GAME_PREFIX) && key !== 'runcount_game_settings';
+  key.startsWith(LOCAL_GAME_PREFIX) && key !== LOCAL_GAME_PREFIX + 'settings';
 
 const loadLocalGames = () => {
   const games: GameData[] = [];
@@ -27,7 +28,7 @@ const loadLocalGames = () => {
 
     // readValidated parses, validates shape, and auto-clears corrupt entries.
     const game = readValidated(key, isValidGameData, null);
-    if (game) {
+    if (game && !game.owner_id) {
       games.push(game);
     }
   }
@@ -44,6 +45,9 @@ export const useGameHistory = ({ backend, user }: UseGameHistoryProps) => {
   const { addError } = useError();
 
   useEffect(() => {
+    let cancelled = false;
+    setGames([]);
+    setError('');
     const fetchGames = async () => {
       try {
         setLoading(true);
@@ -74,16 +78,19 @@ export const useGameHistory = ({ backend, user }: UseGameHistoryProps) => {
           })
           .map((game) => game as unknown as GameData);
 
-        setGames(validGames);
+        if (!cancelled) setGames(validGames);
       } catch (err) {
         console.error('Error in fetchGames:', err);
-        setError('Failed to load game history');
+        if (!cancelled) setError('Failed to load game history');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchGames();
+    return () => {
+      cancelled = true;
+    };
   }, [backend, user]);
 
   const deleteGame = async (gameId: string) => {
@@ -91,7 +98,7 @@ export const useGameHistory = ({ backend, user }: UseGameHistoryProps) => {
       if (user) {
         await backend.deleteGame(gameId);
       }
-      localStorage.removeItem(`${LOCAL_GAME_PREFIX}${gameId}`);
+      localStorage.removeItem(gameKey(user, gameId));
 
       // Update local state
       setGames(games.filter((g) => g.id !== gameId));

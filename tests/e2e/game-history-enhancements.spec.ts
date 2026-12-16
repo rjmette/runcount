@@ -49,7 +49,7 @@ const seedLocalHistory = async (page: Page, games: unknown[]) => {
   await page.addInitScript((seedGames) => {
     for (const game of seedGames) {
       const id = (game as { id: string }).id;
-      localStorage.setItem(`runcount_game_${id}`, JSON.stringify(game));
+      localStorage.setItem(`guest:runcount_game_${id}`, JSON.stringify(game));
     }
   }, games);
 };

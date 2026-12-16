@@ -48,12 +48,12 @@ test.describe('Straight pool core flows', () => {
 
     const completedGame = await page.evaluate(() => {
       const historyKey = Object.keys(localStorage).find((key) =>
-        key.startsWith('runcount_game_'),
+        key.startsWith('guest:runcount_game_'),
       );
       const storedHistory = historyKey ? localStorage.getItem(historyKey) : null;
 
       return {
-        activeGame: localStorage.getItem('runcount_active_game'),
+        activeGame: localStorage.getItem('guest:runcount_active_game'),
         history: storedHistory ? JSON.parse(storedHistory) : null,
       };
     });

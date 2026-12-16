@@ -117,7 +117,7 @@ describe('GameStatistics Component', () => {
   });
 
   test('loads game data from localStorage', async () => {
-    localStorage.setItem('runcount_game_game-1', JSON.stringify(mockGameData));
+    localStorage.setItem('guest:runcount_game_game-1', JSON.stringify(mockGameData));
 
     render(
       <GameStatistics
@@ -136,7 +136,7 @@ describe('GameStatistics Component', () => {
 
   test('shows error message when game data fails to load', async () => {
     // Mock localStorage to return invalid JSON
-    localStorage.setItem('runcount_game_game-1', 'invalid-json');
+    localStorage.setItem('guest:runcount_game_game-1', 'invalid-json');
 
     render(
       <GameStatistics
@@ -154,7 +154,10 @@ describe('GameStatistics Component', () => {
   });
 
   test('renders the summary when game data is loaded (with user)', async () => {
-    localStorage.setItem('runcount_game_game-1', JSON.stringify(mockGameData));
+    localStorage.setItem(
+      'account:user-1:runcount_game_game-1',
+      JSON.stringify(mockGameData),
+    );
 
     render(
       <GameStatistics

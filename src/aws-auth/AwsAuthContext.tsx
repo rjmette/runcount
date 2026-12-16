@@ -230,8 +230,13 @@ export const AwsAuthProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [applySession]);
 
   const getIdToken = useCallback(async () => {
-    return getFreshIdToken(sessionRef.current, applySession);
-  }, [applySession]);
+    const current = sessionRef.current;
+    if (!current || getUserFromPasswordSession(current).id !== user?.id) return null;
+    const token = await getFreshIdToken(current, (next) => {
+      if (sessionRef.current === current) applySession(next);
+    });
+    return token && sessionRef.current?.idToken === token ? token : null;
+  }, [applySession, user?.id]);
 
   const refreshSession = useCallback(async () => {
     await getFreshIdToken(sessionRef.current, applySession);

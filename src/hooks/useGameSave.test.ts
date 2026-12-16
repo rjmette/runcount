@@ -47,7 +47,7 @@ describe('persistGameHelper', () => {
     );
     expect(clearGameState).not.toHaveBeenCalled();
     expect(window.localStorage.setItem).toHaveBeenCalledWith(
-      `runcount_game_${gameId}`,
+      `guest:runcount_game_${gameId}`,
       expect.stringContaining('"breakingPlayerId":1'),
     );
     expect(saveGameSpy).not.toHaveBeenCalled();

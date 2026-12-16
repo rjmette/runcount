@@ -14,6 +14,7 @@ import { useAppNavigation } from './hooks/useAppNavigation';
 import { useFullscreen } from './hooks/useFullscreen';
 import { useGameSettings } from './hooks/useGameSettings';
 import { useTheme } from './hooks/useTheme';
+import { storageScope, importCandidates, copyDeviceGames } from './utils/gameStorage';
 
 import type { GameBackend } from './backend/types';
 import type { AppUser } from './types/auth';
@@ -69,10 +70,8 @@ const App: FC = () => {
       <ErrorBoundary>
         <ErrorEventsBridge>
           <AwsAuthProvider>
-            <GamePersistProvider>
-              <AppWithAwsBackend />
-              <ErrorBanner />
-            </GamePersistProvider>
+            <AppWithAwsBackend />
+            <ErrorBanner />
           </AwsAuthProvider>
         </ErrorEventsBridge>
       </ErrorBoundary>
@@ -114,31 +113,33 @@ const AppWithAwsBackend: FC = () => {
   );
 
   return (
-    <AppContent
-      user={user}
-      loading={loading}
-      signOut={signOut}
-      backend={backend}
-      renderAuthModal={({ isOpen, gameState, onClose }) =>
-        isOpen ? (
-          <Suspense fallback={<AuthModalLoadingFallback />}>
-            <AuthModal
-              isOpen={isOpen}
-              gameState={gameState}
-              onClose={onClose}
-              awsAuth={{
-                signInWithPassword,
-                signInWithGoogle: signIn,
-                signUp,
-                confirmSignUp,
-                forgotPassword,
-                confirmForgotPassword,
-              }}
-            />
-          </Suspense>
-        ) : null
-      }
-    />
+    <GamePersistProvider key={storageScope(user)} scope={storageScope(user)}>
+      <AppContent
+        user={user}
+        loading={loading}
+        signOut={signOut}
+        backend={backend}
+        renderAuthModal={({ isOpen, gameState, onClose }) =>
+          isOpen ? (
+            <Suspense fallback={<AuthModalLoadingFallback />}>
+              <AuthModal
+                isOpen={isOpen}
+                gameState={gameState}
+                onClose={onClose}
+                awsAuth={{
+                  signInWithPassword,
+                  signInWithGoogle: signIn,
+                  signUp,
+                  confirmSignUp,
+                  forgotPassword,
+                  confirmForgotPassword,
+                }}
+              />
+            </Suspense>
+          ) : null
+        }
+      />
+    </GamePersistProvider>
   );
 };
 
@@ -176,7 +177,7 @@ const AppContent: FC<AppContentProps> = ({
     setLastBreakingPlayerId,
     lastShotClockSeconds,
     setLastShotClockSeconds,
-  } = useGameSettings();
+  } = useGameSettings(storageScope(user));
   const [shotClockSeconds, setShotClockSeconds] = useState<number | null>(
     lastShotClockSeconds,
   );
@@ -269,6 +270,25 @@ const AppContent: FC<AppContentProps> = ({
     }
   }, [gameState, setGameState]);
 
+  const [available, setAvailable] = useState(() => importCandidates(user).length);
+  const importGames = async () => {
+    if (
+      !window.confirm(
+        user
+          ? 'Copy guest games from this device to your signed-in account? Only continue if these are your games.'
+          : 'Recover older games without an account label into guest history? They will be visible to anyone using guest mode on this device.',
+      )
+    )
+      return;
+    try {
+      const copies = copyDeviceGames(user);
+      if (user) for (const game of copies) await backend.saveGame(game, user);
+      window.location.reload();
+    } catch {
+      setAvailable(importCandidates(user).length);
+      addError('Some games could not be imported. Original games remain on this device.');
+    }
+  };
   // If still loading auth state, show loading indicator
   if (loading) {
     return (
@@ -299,6 +319,11 @@ const AppContent: FC<AppContentProps> = ({
       <Navigation gameState={gameState} user={user} onNavigate={setGameState} />
 
       <main className="flex-grow container mx-auto p-4 flex flex-col">
+        {available > 0 && gameState === 'setup' && (
+          <button className="p-3 underline" onClick={importGames}>
+            {user ? 'Import guest games' : 'Recover older device games'} ({available})
+          </button>
+        )}
         <GameRouter
           gameState={gameState}
           backend={backend}
