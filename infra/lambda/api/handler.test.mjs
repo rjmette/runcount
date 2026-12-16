@@ -45,6 +45,58 @@ describe('AWS API handler', () => {
     ddbMock.reset();
   });
 
+  it('round trips the selected breaker through creation, detail, list and a change', async () => {
+    const { replayActions } =
+      await import('../../../src/components/GameScoring/utils/replayActions');
+    const body = {
+      id: 'break-test',
+      players: [
+        { id: 0, name: 'A' },
+        { id: 1, name: 'B' },
+      ],
+      actions: [],
+      breakingPlayerId: 1,
+    };
+    ddbMock.on(PutCommand).resolves({});
+    for (const breakingPlayerId of [1, 0]) {
+      const saved = await handler(
+        eventFor(breakingPlayerId ? 'POST /games' : 'PUT /games/{id}', {
+          id: body.id,
+          body: { ...body, breakingPlayerId },
+        }),
+      );
+      expect(parseBody(saved).game.breakingPlayerId).toBe(breakingPlayerId);
+      const row = ddbMock.commandCalls(PutCommand).at(-1).args[0].input.Item;
+      expect(row.breakingPlayerId).toBe(breakingPlayerId);
+      ddbMock.on(GetCommand).resolves({ Item: row });
+      ddbMock.on(QueryCommand).resolves({ Items: [row] });
+      const detail = parseBody(
+        await handler(eventFor('GET /games/{id}', { id: body.id })),
+      ).game;
+      const list = parseBody(await handler(eventFor('GET /games'))).games;
+      expect(list[0].breakingPlayerId).toBe(breakingPlayerId);
+      expect(
+        replayActions({
+          ...detail,
+          players: detail.players.map((p) => p.name),
+          playerTargetScores: {},
+        }).activePlayerIndex,
+      ).toBe(breakingPlayerId);
+    }
+  });
+  it.each([-1, 2, 0.5, '1', null])(
+    'rejects invalid breaker %j',
+    async (breakingPlayerId) => {
+      const response = await handler(
+        eventFor('POST /games', {
+          body: { id: 'invalid', players: [{}, {}], breakingPlayerId },
+        }),
+      );
+      expect(response.statusCode).toBe(400);
+      expect(ddbMock.calls()).toHaveLength(0);
+    },
+  );
+
   it('stores games under the authenticated Cognito user, ignoring body ownership', async () => {
     ddbMock.on(PutCommand).resolves({});
 

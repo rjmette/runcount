@@ -84,6 +84,7 @@ function gameFromRow(row) {
   return {
     id: row.gameId,
     date: row.date,
+    breakingPlayerId: row.breakingPlayerId,
     players: row.players ?? [],
     actions: row.actions ?? [],
     completed: !!row.completed,
@@ -106,6 +107,15 @@ function rowFromGame(userId, gameId, body) {
   if (Array.isArray(body.players) && body.players.length > MAX_PLAYERS) {
     throw new Error(`players exceeds the maximum of ${MAX_PLAYERS}`);
   }
+  const { breakingPlayerId } = body;
+  if (
+    breakingPlayerId !== undefined &&
+    (!Number.isInteger(breakingPlayerId) ||
+      breakingPlayerId < 0 ||
+      breakingPlayerId >= (body.players?.length ?? 0))
+  ) {
+    throw new Error('breakingPlayerId must index an existing player');
+  }
   if (body.actions !== undefined && !Array.isArray(body.actions)) {
     throw new Error('actions must be an array');
   }
@@ -119,6 +129,7 @@ function rowFromGame(userId, gameId, body) {
     gameId,
     date,
     dateEpoch: dateEpochOf(date),
+    ...(breakingPlayerId === undefined ? {} : { breakingPlayerId }),
     players: Array.isArray(body.players) ? body.players : [],
     actions: Array.isArray(body.actions) ? body.actions : [],
     completed: !!body.completed,
