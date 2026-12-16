@@ -116,3 +116,33 @@ describe('replayActions', () => {
     expect(state.playerData[1].innings).toBe(1);
   });
 });
+
+test.each([0, 1])('restores both break choices for breaker %i after undo', (breaker) => {
+  const restore = (breakDecision: GameAction['breakDecision']) => {
+    const actions = [
+      foul({
+        playerId: breaker,
+        isBreakFoul: true,
+        value: -2,
+        ballsOnTable: 14,
+        breakDecision,
+      }),
+      miss(1 - breaker),
+    ];
+    return replayActions({
+      players: ['Alice', 'Bob'],
+      playerTargetScores: {},
+      breakingPlayerId: breaker,
+      actions: JSON.parse(JSON.stringify(actions.slice(0, -1))),
+    });
+  };
+  const accepted = restore('accept');
+  expect(accepted.activePlayerIndex).toBe(1 - breaker);
+  expect(accepted.playerData[1 - breaker].innings).toBe(1);
+  expect(accepted.ballsOnTable).toBe(14);
+  const repeated = restore('repeat');
+  expect(repeated.playerNeedsReBreak).toBe(breaker);
+  expect(repeated.ballsOnTable).toBe(15);
+  expect(repeated.playerData[breaker].score).toBe(-1);
+  expect(restore(undefined).activePlayerIndex).toBe(breaker);
+});

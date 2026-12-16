@@ -22,6 +22,7 @@ export interface GameAction {
   timestamp: Date | string;
   ballsOnTable?: number;
   reBreak?: boolean; // Flag for when a player must re-break after three consecutive fouls
+  breakDecision?: 'accept' | 'repeat';
   isBreakFoul?: boolean; // Flag for fouls that occur during the opening break
 }
 

@@ -9,7 +9,7 @@ import { GameScoringActions } from './components/GameScoringActions';
 import { GameScoringModals } from './components/GameScoringModals';
 import { GameScoringToolbar } from './components/GameScoringToolbar';
 import { GameStatusBar } from './components/GameStatusBar';
-import { useBreakFoulHandlers, useBreakFoulModal } from './hooks/useBreakFoulModal';
+import { useBreakFoulModal } from './hooks/useBreakFoulModal';
 import { useFoulFlow } from './hooks/useFoulFlow';
 import { useGameActions } from './hooks/useGameActions';
 import { useGameScoringHistory } from './hooks/useGameHistory';
@@ -17,6 +17,7 @@ import { useLoginCloudSync } from './hooks/useLoginCloudSync';
 import { useParentStateSync } from './hooks/useParentStateSync';
 import { useScoringPersist, type ScoringPersistGame } from './hooks/useScoringPersist';
 import { useScoringSession } from './hooks/useScoringSession';
+import { replayActions } from './utils/replayActions';
 
 const GameScoring: React.FC<GameScoringProps> = ({
   players,
@@ -185,24 +186,34 @@ const GameScoring: React.FC<GameScoringProps> = ({
 
   const { showBreakFoulModal, setShowBreakFoulModal } = useBreakFoulModal(actions);
 
-  const { handleAcceptTable, handleRequireReBreak } = useBreakFoulHandlers({
-    activePlayerIndex,
-    playerData,
-    currentInning,
-    actions,
-    gameId,
-    currentBreakingPlayerId,
-    setCurrentInning,
-    setActivePlayerIndex,
-    setTurnStartTime,
-    setPlayerData,
-    setPlayerNeedsReBreak,
-    setBallsOnTable,
-    setShowBreakFoulModal,
-    setAlertMessage,
-    setShowAlertModal,
-    saveGameState,
-  });
+  const resolveBreakFoul = (breakDecision: 'accept' | 'repeat') => {
+    const nextActions = actions.map((action, index) =>
+      index === actions.length - 1 ? { ...action, breakDecision } : action,
+    );
+    const next = replayActions({
+      players,
+      playerTargetScores,
+      breakingPlayerId: currentBreakingPlayerId,
+      actions: nextActions,
+    });
+    const turn = new Date();
+    setActions(nextActions);
+    setActivePlayerIndex(next.activePlayerIndex);
+    setPlayerData(next.playerData);
+    setCurrentInning(next.currentInning);
+    setBallsOnTable(next.ballsOnTable);
+    setPlayerNeedsReBreak(next.playerNeedsReBreak);
+    setTurnStartTime(turn);
+    setShowBreakFoulModal(false);
+    if (breakDecision === 'repeat') {
+      setAlertMessage(
+        next.playerData[next.activePlayerIndex].name +
+          ' must break again. The same foul penalties apply.',
+      );
+      setShowAlertModal(true);
+    }
+    if (gameId) void persistGame(gameId, next.playerData, nextActions, false, null, turn);
+  };
 
   useParentStateSync({
     matchStartTime,
@@ -384,8 +395,8 @@ const GameScoring: React.FC<GameScoringProps> = ({
         showBreakDialog={showBreakDialog}
         showInningsModal={showInningsModal}
         onCloseBreakFoulModal={() => setShowBreakFoulModal(false)}
-        onAcceptTable={handleAcceptTable}
-        onRequireReBreak={handleRequireReBreak}
+        onAcceptTable={() => resolveBreakFoul('accept')}
+        onRequireReBreak={() => resolveBreakFoul('repeat')}
         onCancelBreakFoulPenalty={handleCancelBreakFoulPenalty}
         onSelectBreakFoulPenalty={handleBreakFoulPenaltySelect}
         onSelectConsecutivePenalty={handleConsecutivePenaltySelect}

@@ -125,7 +125,11 @@ export const replayActions = ({
             playerData[playerIndex].consecutiveFouls = 1;
           }
 
-          if (!action.isBreakFoul) {
+          if (action.breakDecision === 'repeat') {
+            ballsOnTable = 15;
+            playerNeedsReBreak = action.playerId;
+          } else if (!action.isBreakFoul || action.breakDecision === 'accept') {
+            playerNeedsReBreak = null;
             advanceTurn(playerIndex);
           }
         }
