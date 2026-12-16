@@ -1,0 +1,11 @@
+# Keep source, configuration and Unix scripts consistent with Prettier.
+* text=auto eol=lf
+
+# The Gradle batch launcher is already stored with CRLF. Preserve it verbatim.
+android/gradlew.bat -text !eol
+*.cmd text eol=crlf
+
+# Never apply line-ending conversions to packaged binaries.
+*.png binary !eol
+*.ico binary !eol
+*.jar binary !eol
