@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
-import { CorsHttpMethod, HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import { type UserPool, type UserPoolClient } from 'aws-cdk-lib/aws-cognito';
@@ -51,6 +51,7 @@ export class ApiStack extends Stack {
       },
       environment: {
         GAMES_TABLE: props.gamesTable.tableName,
+        ALLOWED_ORIGINS: JSON.stringify(props.webOrigins),
         NODE_OPTIONS: '--enable-source-maps',
       },
       logGroup,
@@ -58,20 +59,8 @@ export class ApiStack extends Stack {
 
     props.gamesTable.grantReadWriteData(this.apiHandlerFn);
 
-    this.httpApi = new HttpApi(this, 'HttpApi', {
-      corsPreflight: {
-        allowOrigins: props.webOrigins,
-        allowMethods: [
-          CorsHttpMethod.GET,
-          CorsHttpMethod.POST,
-          CorsHttpMethod.PUT,
-          CorsHttpMethod.DELETE,
-          CorsHttpMethod.OPTIONS,
-        ],
-        allowHeaders: ['Authorization', 'Content-Type'],
-        maxAge: Duration.days(10),
-      },
-    });
+    // Gateway's managed CORS rejects the capacitor:// origin used by iOS.
+    this.httpApi = new HttpApi(this, 'HttpApi');
 
     const authorizer = new HttpUserPoolAuthorizer('UserPoolAuthorizer', props.userPool, {
       userPoolClients: [props.userPoolClient],
@@ -97,6 +86,11 @@ export class ApiStack extends Stack {
         methods: route.methods,
         integration,
         authorizer,
+      });
+      this.httpApi.addRoutes({
+        path: route.path,
+        methods: [HttpMethod.OPTIONS],
+        integration,
       });
     }
 

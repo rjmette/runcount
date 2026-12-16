@@ -7,6 +7,7 @@ import {
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import prod from '../../config/prod.json';
 import { handler } from './handler.mjs';
 
 const ddbMock = mockClient(DynamoDBDocumentClient);
@@ -42,8 +43,47 @@ function parseBody(response) {
 describe('AWS API handler', () => {
   beforeEach(() => {
     process.env.GAMES_TABLE = 'games-test';
+    process.env.ALLOWED_ORIGINS = JSON.stringify(prod.webOrigins);
     ddbMock.reset();
   });
+
+  it.each(['https://localhost', 'capacitor://localhost', 'https://runcount.rbios.net'])(
+    'allows preflight and authenticated responses for %s',
+    async (origin) => {
+      const headers = { origin };
+      const pre = await handler({
+        headers,
+        requestContext: { http: { method: 'OPTIONS' } },
+      });
+      expect(pre.statusCode).toBe(204);
+      expect(pre.headers['Access-Control-Allow-Origin']).toBe(origin);
+      expect(pre.headers['Access-Control-Allow-Methods']).toContain('PUT');
+      expect(pre.headers['Access-Control-Allow-Headers']).toContain('Authorization');
+      const denied = await handler({
+        ...eventFor('GET /games', { claims: {} }),
+        headers,
+      });
+      expect(denied.statusCode).toBe(401);
+      expect(denied.headers['Access-Control-Allow-Origin']).toBe(origin);
+      expect(ddbMock.calls()).toHaveLength(0);
+      ddbMock.on(QueryCommand).resolves({ Items: [] });
+      const result = await handler({ ...eventFor('GET /games'), headers });
+      expect(result.statusCode).toBe(200);
+      expect(result.headers['Access-Control-Allow-Origin']).toBe(origin);
+    },
+  );
+
+  it.each(['https://localhost.example.org', 'null', 'http://localhost', undefined])(
+    'omits CORS permissions for %s',
+    async (origin) => {
+      const result = await handler({
+        headers: { origin },
+        requestContext: { http: { method: 'OPTIONS' } },
+      });
+      expect(result.headers['Access-Control-Allow-Origin']).toBeUndefined();
+      expect(ddbMock.calls()).toHaveLength(0);
+    },
+  );
 
   it('round trips the selected breaker through creation, detail, list and a change', async () => {
     const { replayActions } =

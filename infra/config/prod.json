@@ -6,5 +6,9 @@
     "runcount://auth/callback"
   ],
   "logoutUrls": ["https://runcount.rbios.net/", "runcount://"],
-  "webOrigins": ["https://runcount.rbios.net"]
+  "webOrigins": [
+    "https://runcount.rbios.net",
+    "https://localhost",
+    "capacitor://localhost"
+  ]
 }

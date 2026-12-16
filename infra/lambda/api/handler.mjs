@@ -385,7 +385,7 @@ async function dispatch(event) {
   }
 }
 
-export async function handler(event) {
+async function handleRequest(event) {
   try {
     const result = await dispatch(event);
     if (result && typeof result.statusCode === 'number') return result;
@@ -394,4 +394,21 @@ export async function handler(event) {
     console.error('api error', e);
     return error(500, e instanceof Error ? e.message : 'Internal server error');
   }
+}
+
+export async function handler(event) {
+  const preflight = event.requestContext?.http?.method === 'OPTIONS';
+  const response = preflight ? noContent() : await handleRequest(event);
+  const origin = event.headers?.origin;
+  response.headers.Vary = 'Origin';
+  if (origin && JSON.parse(process.env.ALLOWED_ORIGINS ?? '[]').includes(origin)) {
+    response.headers['Access-Control-Allow-Origin'] = origin;
+    if (preflight) {
+      response.headers['Access-Control-Allow-Methods'] =
+        'GET, POST, PUT, DELETE, OPTIONS';
+      response.headers['Access-Control-Allow-Headers'] = 'Authorization, Content-Type';
+      response.headers['Access-Control-Max-Age'] = '3600';
+    }
+  }
+  return response;
 }
