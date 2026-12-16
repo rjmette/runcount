@@ -53,6 +53,29 @@ describe('useGameHistory', () => {
     expect(result.current.games).toEqual([]);
   });
 
+  test.each([true, false])(
+    'keeps pending games once when the cloud is reachable: %s',
+    async (online) => {
+      const game = createMockGameData({
+        owner_id: 'a',
+        completed: true,
+        revision: 'new',
+      });
+      localStorage.setItem('account:a:runcount_game_' + game.id, JSON.stringify(game));
+      const backend = {
+        listGames: online
+          ? vi.fn().mockResolvedValue([{ ...game, completed: false }])
+          : vi.fn().mockRejectedValue(new Error('offline')),
+      };
+      const user = { id: 'a' };
+      const { result } = renderHook(() =>
+        useGameHistory({ backend: backend as never, user }),
+      );
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(result.current.games).toEqual([game]);
+      expect(result.current.error).toBe('');
+    },
+  );
   test('passes authenticated user to backend queries', async () => {
     const backend = {
       listGames: vi.fn().mockResolvedValue([]),

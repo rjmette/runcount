@@ -50,7 +50,7 @@ export const useScoringPersist = ({
           saveGameState,
           clearGameState,
           matchStartTime: toIso(matchStartTimeOverride ?? matchStartTime),
-          matchEndTime: toIso(matchEndTime),
+          matchEndTime: toIso(matchEndTime ?? (completed ? new Date() : null)),
           turnStartTime: toIso(turnStartTimeOverride ?? turnStartTime),
           gameId,
           players,

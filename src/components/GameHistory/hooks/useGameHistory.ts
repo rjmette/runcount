@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 
-import { deleteSnapshot } from '../../../backend/gameWrites';
+import { deleteSnapshot, deviceGames, isPending } from '../../../backend/gameWrites';
 import { useError } from '../../../context/ErrorContext';
 import { type GameData } from '../../../types/game';
 import { gameKey } from '../../../utils/gameStorage';
@@ -53,7 +53,16 @@ export const useGameHistory = ({ backend, user }: UseGameHistoryProps) => {
       try {
         setLoading(true);
 
-        const data = user ? await backend.listGames(user) : loadLocalGames();
+        let data: GameData[];
+        if (user) {
+          const pending = deviceGames(user).filter((game) => isPending(user, game));
+          const remote = await backend.listGames(user);
+          const combined = new Map(
+            (remote ?? []).filter(Boolean).map((game) => [game.id, game]),
+          );
+          for (const game of pending) combined.set(game.id, game);
+          data = Array.from(combined.values());
+        } else data = loadLocalGames();
 
         // Type cast and filter out any potentially invalid data
         const validGames = (data || [])
@@ -82,7 +91,13 @@ export const useGameHistory = ({ backend, user }: UseGameHistoryProps) => {
         if (!cancelled) setGames(validGames);
       } catch (err) {
         console.error('Error in fetchGames:', err);
-        if (!cancelled) setError('Failed to load game history');
+        if (!cancelled) {
+          const cached = user ? deviceGames(user) : [];
+          if (cached.length) {
+            setGames(cached);
+            addError('Cloud history unavailable. Showing games saved on this device.');
+          } else setError('Failed to load game history');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -92,7 +107,7 @@ export const useGameHistory = ({ backend, user }: UseGameHistoryProps) => {
     return () => {
       cancelled = true;
     };
-  }, [backend, user]);
+  }, [backend, user, addError]);
 
   const deleteGame = async (gameId: string) => {
     try {

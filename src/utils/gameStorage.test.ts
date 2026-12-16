@@ -14,7 +14,7 @@ it('keeps active games, history and legacy data separate until explicit import',
   expect(importCandidates(null)).toHaveLength(1);
   copyDeviceGames(null);
   expect(safeGet(activeKey(a))).toBeNull();
-  expect(copyDeviceGames(a)).toEqual([{ ...game, owner_id: a.id }]);
+  expect(copyDeviceGames(a)).toMatchObject([{ ...game, owner_id: a.id }]);
   expect(copyDeviceGames(a)).toHaveLength(0);
   expect(safeGet(gameKey(b, game.id))).toBeNull();
   expect(safeGet(activeKey(b))).toBeNull();

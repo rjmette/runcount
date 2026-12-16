@@ -34,7 +34,9 @@ export function createAwsBackend(
     },
 
     async saveGame(game) {
-      await saveGame(game, await requireToken());
+      const saved = await saveGame(game, await requireToken());
+      if (game.revision && saved.revision !== game.revision)
+        throw new Error('Cloud save revision was not confirmed.');
     },
 
     async deleteGame(gameId) {

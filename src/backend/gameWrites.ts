@@ -1,6 +1,7 @@
 import { v4 as uuid } from 'uuid';
 
-import { storageScope } from '../utils/gameStorage';
+import { GameConflictError } from '../lib/awsApiClient';
+import { gameKey, storageScope, deviceKeys } from '../utils/gameStorage';
 import { isValidGameData } from '../utils/gameValidation';
 import {
   safeGet,
@@ -14,6 +15,9 @@ import type { GameBackend } from './types';
 import type { AppUser } from '../types/auth';
 import type { GameData } from '../types/game';
 
+export const syncEvent = 'runcount:sync';
+const notify = () => window.dispatchEvent(new Event(syncEvent));
+const conflicts = new Set<string>();
 const tails = new Map<string, Promise<void>>();
 const keyFor = (user: AppUser, id: string) => storageScope(user) + 'revision:' + id;
 export const lastSynced = (user: AppUser, id: string) => safeGet(keyFor(user, id));
@@ -34,7 +38,7 @@ export function saveSnapshot(backend: GameBackend, user: AppUser, game: GameData
   const key = keyFor(user, game.id);
   // Player objects can be mutated by the next turn before this request runs.
   const snapshot = structuredClone({ ...game, revision: game.revision ?? uuid() });
-  return serialize(key, async () => {
+  const request = serialize(key, async () => {
     const send = async (payload: GameData) => {
       await backend.saveGame(payload, user);
       if (!safeSet(key, payload.revision!))
@@ -52,6 +56,18 @@ export function saveSnapshot(backend: GameBackend, user: AppUser, game: GameData
     writeValidated(key + ':sending', payload);
     await send(payload);
   });
+  notify();
+  return request
+    .then(
+      () => {
+        conflicts.delete(key);
+      },
+      (error: unknown) => {
+        if (error instanceof GameConflictError) conflicts.add(key);
+        throw error;
+      },
+    )
+    .finally(notify);
 }
 
 export function deleteSnapshot(backend: GameBackend, user: AppUser, id: string) {
@@ -60,5 +76,47 @@ export function deleteSnapshot(backend: GameBackend, user: AppUser, id: string) 
     await backend.deleteGame(id);
     safeRemove(key + ':sending');
     safeRemove(key);
+    safeRemove(gameKey(user, id));
+    conflicts.delete(key);
+    notify();
   });
+}
+
+export function deviceGames(user: AppUser) {
+  const games: GameData[] = [];
+  try {
+    const prefix = gameKey(user);
+    for (const key of deviceKeys()) {
+      if (!key.startsWith(prefix) || key === prefix + 'settings') continue;
+      const game = readValidated(key, isValidGameData, null);
+      if (
+        game &&
+        game.owner_id === user.id &&
+        !game.deleted &&
+        key === gameKey(user, game.id)
+      )
+        games.push(game);
+    }
+  } catch {
+    return games;
+  }
+  return games;
+}
+
+export const isPending = (user: AppUser, game: GameData) =>
+  Boolean(game.revision && game.revision !== lastSynced(user, game.id));
+export function syncStatus(user: AppUser) {
+  const pending = deviceGames(user).filter((game) => isPending(user, game));
+  return {
+    count: pending.length,
+    busy: pending.some((game) => tails.has(keyFor(user, game.id))),
+    conflict: pending.some((game) => conflicts.has(keyFor(user, game.id))),
+  };
+}
+
+export function retryPending(backend: GameBackend, user: AppUser) {
+  const queued = deviceGames(user).filter(
+    (game) => isPending(user, game) && !tails.has(keyFor(user, game.id)),
+  );
+  return Promise.allSettled(queued.map((game) => saveSnapshot(backend, user, game)));
 }

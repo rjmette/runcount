@@ -245,12 +245,15 @@ const GameScoring: React.FC<GameScoringProps> = ({
   });
 
   const handleEndGame = () => {
+    // The target-reaching action already persisted the final score.
+    if (gameWinner) {
+      finishGame();
+      return;
+    }
     if (gameId) {
       const endTime = new Date();
 
-      if (!gameWinner) {
-        setMatchEndTime(endTime);
-      }
+      setMatchEndTime(endTime);
 
       void persistGameHelper({
         backend,
@@ -258,14 +261,14 @@ const GameScoring: React.FC<GameScoringProps> = ({
         saveGameState,
         clearGameState,
         matchStartTime: matchStartTime ? matchStartTime.toISOString() : undefined,
-        matchEndTime: (gameWinner ? matchEndTime : endTime)?.toISOString(),
+        matchEndTime: endTime.toISOString(),
         turnStartTime: turnStartTime ? turnStartTime.toISOString() : undefined,
         gameId,
         players: playerData,
         actions,
         breakingPlayerId: currentBreakingPlayerId,
         completed: true,
-        winner_id: gameWinner?.id ?? null,
+        winner_id: null,
       });
     } else {
       clearGameState();

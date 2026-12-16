@@ -7,6 +7,7 @@ import { saveSnapshot } from './backend/gameWrites';
 import { GameRouter } from './components/GameRouter';
 import { Header } from './components/Header';
 import { Navigation } from './components/Navigation';
+import { SaveStatus } from './components/SaveStatus';
 import ErrorBanner from './components/shared/ErrorBanner';
 import { ErrorBoundary, ErrorEventsBridge } from './components/shared/ErrorBoundary';
 import { ErrorProvider, useError } from './context/ErrorContext';
@@ -317,6 +318,11 @@ const AppContent: FC<AppContentProps> = ({
         onProfileClick={handleProfileClick}
       />
 
+      <SaveStatus
+        backend={backend}
+        user={user}
+        showSaved={gameState === 'scoring' || gameState === 'summary'}
+      />
       <Navigation gameState={gameState} user={user} onNavigate={setGameState} />
 
       <main className="flex-grow container mx-auto p-4 flex flex-col">

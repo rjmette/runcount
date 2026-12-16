@@ -1,3 +1,5 @@
+import { v4 as uuid } from 'uuid';
+
 import { saveSnapshot } from '../backend/gameWrites';
 import { GameConflictError } from '../lib/awsApiClient';
 import { gameKey } from '../utils/gameStorage';
@@ -50,24 +52,9 @@ export const persistGameHelper = async (options: {
     winner_id: winnerId,
   } = options;
 
-  if (completed) {
-    clearGameState();
-  } else {
-    saveGameState({
-      id: gameId,
-      date: new Date().toISOString(),
-      players,
-      actions,
-      breakingPlayerId,
-      completed,
-      winner_id: winnerId,
-      startTime: matchStartTime,
-      endTime: matchEndTime,
-      turnStartTime: turnStartTime,
-    });
-  }
-
-  const savedLocally = writeValidated(gameKey(user, gameId), {
+  const snapshot: GameData = {
+    revision: user ? uuid() : undefined,
+    deleted: false,
     owner_id: user?.id,
     id: gameId,
     date: new Date().toISOString(),
@@ -78,8 +65,14 @@ export const persistGameHelper = async (options: {
     winner_id: winnerId,
     startTime: matchStartTime,
     endTime: matchEndTime,
-    turnStartTime: turnStartTime,
-  });
+    turnStartTime,
+  };
+  const savedLocally = writeValidated(gameKey(user, gameId), snapshot);
+  if (!completed) saveGameState(snapshot);
+  else if (savedLocally) clearGameState();
+  window.dispatchEvent(
+    new CustomEvent('runcount:local-save', { detail: { savedLocally, owner: user?.id } }),
+  );
   if (!savedLocally) {
     try {
       const evt = new CustomEvent('appError', {
@@ -94,29 +87,8 @@ export const persistGameHelper = async (options: {
   if (!user) return;
 
   try {
-    const now = new Date();
-    const payload: GameData = {
-      id: gameId,
-      date: now.toISOString(),
-      players,
-      actions,
-      breakingPlayerId,
-      completed,
-      winner_id: winnerId,
-      deleted: false,
-    };
-
-    if (matchStartTime) {
-      payload.startTime = matchStartTime;
-    }
-    if (matchEndTime) {
-      payload.endTime = matchEndTime;
-    }
-    if (turnStartTime) {
-      payload.turnStartTime = turnStartTime;
-    }
-
-    await saveSnapshot(backend, user, payload);
+    await saveSnapshot(backend, user, snapshot);
+    if (completed && !savedLocally) clearGameState();
   } catch (err) {
     console.error('Error saving game to cloud backend:', err);
     try {
@@ -124,7 +96,9 @@ export const persistGameHelper = async (options: {
         detail:
           err instanceof GameConflictError
             ? err.message
-            : 'Network error during cloud save.',
+            : savedLocally
+              ? 'Saved on device. Cloud sync will retry.'
+              : 'Game could not be saved. Keep this screen open.',
       });
       window.dispatchEvent(evt);
     } catch (dispatchError) {
