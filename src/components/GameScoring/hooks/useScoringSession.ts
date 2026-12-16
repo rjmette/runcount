@@ -89,9 +89,7 @@ export const useScoringSession = ({
       if (saved.turnStartTime) {
         return new Date(saved.turnStartTime);
       }
-      if (saved.startTime) {
-        return new Date(saved.startTime);
-      }
+      return new Date(saved.startTime ?? saved.date);
     }
     return null;
   });
@@ -118,7 +116,8 @@ export const useScoringSession = ({
       });
 
       setPlayerData(replayedState.playerData);
-      setActivePlayerIndex(replayedState.activePlayerIndex);
+      // Restoring a shooter does not start a new turn.
+      setActivePlayerIndexState(replayedState.activePlayerIndex);
       setCurrentInning(replayedState.currentInning);
       setCurrentRun(replayedState.currentRun);
       setBallsOnTable(replayedState.ballsOnTable);

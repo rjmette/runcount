@@ -315,6 +315,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
           breakingPlayerId: newBreakingPlayerId,
           completed: false,
           winner_id: null,
+          startTime: matchStartTime ?? undefined,
           turnStartTime: newTurnStartTime,
         });
       }
@@ -323,6 +324,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
       actions,
       currentInning,
       gameId,
+      matchStartTime,
       playerData,
       saveGameState,
       setActivePlayerIndex,

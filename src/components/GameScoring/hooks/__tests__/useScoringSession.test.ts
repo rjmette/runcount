@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { vi } from 'vitest';
 
 import { useScoringSession } from '../useScoringSession';
@@ -55,7 +55,8 @@ describe('useScoringSession', () => {
   });
 
   test('restores existing game state including timing and inning', () => {
-    const now = new Date();
+    const now = new Date('2025-01-01T15:00:00Z');
+    const turn = new Date(now.getTime() + 45000);
     const saved: GameData = {
       id: 'game-1',
       date: now.toISOString(),
@@ -64,6 +65,7 @@ describe('useScoringSession', () => {
       completed: false,
       actions: [],
       startTime: now.toISOString(),
+      turnStartTime: turn.toISOString(),
       endTime: undefined,
     };
 
@@ -82,7 +84,10 @@ describe('useScoringSession', () => {
       }),
     );
 
-    expect(result.current.matchStartTime).not.toBeNull();
+    expect(result.current.matchStartTime).toEqual(now);
+    expect(result.current.turnStartTime).toEqual(turn);
+    act(() => result.current.setActivePlayerIndex(1));
+    expect(result.current.turnStartTime?.getTime()).toBeGreaterThan(turn.getTime());
     expect(result.current.currentInning).toBe(1);
     expect(setGameId).not.toHaveBeenCalled(); // Should not generate new ID for existing game
   });

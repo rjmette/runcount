@@ -28,9 +28,10 @@ export const useLoginCloudSync = ({
       const saveCurrentGameToCloud = async () => {
         try {
           const gameState = getGameState();
-          if (!gameState) return;
+          if (!gameState || gameState.id !== gameId) return;
 
           const payload = {
+            ...gameState,
             id: gameId,
             date: new Date().toISOString(),
             players: gameState.players,
