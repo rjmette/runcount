@@ -5,15 +5,7 @@ import { retryPending, syncEvent, syncStatus } from '../backend/gameWrites';
 import type { GameBackend } from '../backend/types';
 import type { AppUser } from '../types/auth';
 
-export const SaveStatus = ({
-  backend,
-  user,
-  showSaved,
-}: {
-  backend: GameBackend;
-  user: AppUser | null;
-  showSaved: boolean;
-}) => {
+export const useSaveStatus = (backend: GameBackend, user: AppUser | null) => {
   const [storageFailed, setStorageFailed] = useState(false);
   useEffect(() => {
     const changed = (event: Event) => {
@@ -43,12 +35,25 @@ export const SaveStatus = ({
       window.removeEventListener('storage', refresh);
     };
   }, [backend, user]);
+  return { storageFailed, status, user, backend };
+};
+
+export const SaveStatus = ({
+  state: { storageFailed, status, user, backend },
+  showSaved = false,
+  attentionOnly = false,
+}: {
+  state: ReturnType<typeof useSaveStatus>;
+  showSaved?: boolean;
+  attentionOnly?: boolean;
+}) => {
   if (storageFailed)
     return (
       <div role="alert" className="text-center text-sm">
         Device save failed. Check available storage.
       </div>
     );
+  if (attentionOnly && (!status?.count || status.busy)) return null;
   if (!status?.count && !showSaved) return null;
   const label = !user
     ? 'Device only'
@@ -60,8 +65,20 @@ export const SaveStatus = ({
           ? 'Cloud conflict. Local changes retained.'
           : status.count + ' pending. Saved on device.';
   return (
-    <div className="text-center text-xs py-1 dark:text-gray-200" role="status">
-      {label}
+    <div
+      className="text-center text-xs py-1 dark:text-gray-200"
+      role="status"
+      data-sync={
+        !user
+          ? 'guest'
+          : !status?.count
+            ? 'synced'
+            : status.conflict
+              ? 'conflict'
+              : 'pending'
+      }
+    >
+      <span>{label}</span>
       {user && status && status.count > 0 && !status.busy && (
         <button
           className="px-3 py-2 underline"

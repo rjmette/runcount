@@ -1,13 +1,16 @@
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from 'react';
 import type { FC, ReactNode } from 'react';
 
+import { Capacitor } from '@capacitor/core';
+
 import { AwsAuthProvider, useAwsAuth } from './aws-auth/AwsAuthContext';
 import { createAwsBackend } from './backend/awsBackend';
 import { saveSnapshot } from './backend/gameWrites';
 import { GameRouter } from './components/GameRouter';
 import { Header } from './components/Header';
+import { NativeToolbar, NativeOptionsContext } from './components/NativeToolbar';
 import { Navigation } from './components/Navigation';
-import { SaveStatus } from './components/SaveStatus';
+import { SaveStatus, useSaveStatus } from './components/SaveStatus';
 import ErrorBanner from './components/shared/ErrorBanner';
 import { ErrorBoundary, ErrorEventsBridge } from './components/shared/ErrorBoundary';
 import { ErrorProvider, useError } from './context/ErrorContext';
@@ -291,14 +294,18 @@ const AppContent: FC<AppContentProps> = ({
       addError('Some games could not be imported. Original games remain on this device.');
     }
   };
+  const native = Capacitor.isNativePlatform();
+  const saveState = useSaveStatus(backend, user);
   // If still loading auth state, show loading indicator
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col bg-gray-100 dark:bg-gray-900">
-        <header className="rc-loading-topbar">
-          <h1 className="text-2xl font-bold">RunCount</h1>
-          <p className="text-sm">Straight Pool (14.1) Scoring App</p>
-        </header>
+        {!native && (
+          <header className="rc-loading-topbar">
+            <h1 className="text-2xl font-bold">RunCount</h1>
+            <p className="text-sm">Straight Pool (14.1) Scoring App</p>
+          </header>
+        )}
         <main className="flex-grow flex items-center justify-center">
           <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
         </main>
@@ -306,61 +313,97 @@ const AppContent: FC<AppContentProps> = ({
     );
   }
 
+  const scoring = gameState === 'scoring';
+  const themeButton = native && (
+    <button type="button" className="rc-native-theme" onClick={toggleDarkMode}>
+      {darkMode ? 'Light mode' : 'Dark mode'}
+    </button>
+  );
+  const controls = {
+    user,
+    darkMode,
+    onAuthClick: () => setShowAuthModal(true),
+    onProfileClick: handleProfileClick,
+  };
   return (
-    <div className="rcs-app min-h-screen flex flex-col dark:text-gray-100">
-      <Header
-        user={user}
-        darkMode={darkMode}
-        isFullScreen={isFullScreen}
-        toggleDarkMode={toggleDarkMode}
-        toggleFullscreen={toggleFullscreen}
-        onAuthClick={() => setShowAuthModal(true)}
-        onProfileClick={handleProfileClick}
-      />
-
-      <SaveStatus
-        backend={backend}
-        user={user}
-        showSaved={gameState === 'scoring' || gameState === 'summary'}
-      />
+    <div
+      className="rcs-app min-h-screen flex flex-col dark:text-gray-100"
+      data-native={native || undefined}
+    >
+      {native ? (
+        <NativeToolbar
+          user={user}
+          darkMode={darkMode}
+          onAuthClick={controls.onAuthClick}
+          scoring={scoring}
+          themeButton={themeButton}
+        >
+          <SaveStatus state={saveState} attentionOnly />
+        </NativeToolbar>
+      ) : (
+        <>
+          <Header
+            {...controls}
+            isFullScreen={isFullScreen}
+            toggleDarkMode={toggleDarkMode}
+            toggleFullscreen={toggleFullscreen}
+          />
+          <SaveStatus state={saveState} showSaved={scoring || gameState === 'summary'} />
+        </>
+      )}
       <Navigation gameState={gameState} user={user} onNavigate={setGameState} />
 
-      <main className="flex-grow container mx-auto p-4 flex flex-col">
+      <main
+        className={`flex-grow container mx-auto p-4 flex flex-col${native && scoring ? ' pt-3' : ''}`}
+      >
         {available > 0 && gameState === 'setup' && (
           <button className="p-3 underline" onClick={importGames}>
             {user ? 'Import guest games' : 'Recover older device games'} ({available})
           </button>
         )}
-        <GameRouter
-          gameState={gameState}
-          backend={backend}
-          user={user}
-          lastPlayers={lastPlayers}
-          lastPlayerTargetScores={lastPlayerTargetScores}
-          lastBreakingPlayerId={lastBreakingPlayerId}
-          lastShotClockSeconds={lastShotClockSeconds}
-          onStartGame={handleStartGame}
-          players={players}
-          playerTargetScores={playerTargetScores}
-          gameId={currentGameId}
-          setGameId={setCurrentGameId}
-          breakingPlayerId={breakingPlayerId}
-          shotClockSeconds={shotClockSeconds}
-          matchStartTime={matchStartTime}
-          matchEndTime={matchEndTime}
-          setMatchStartTime={setMatchStartTime}
-          setMatchEndTime={setMatchEndTime}
-          turnStartTime={turnStartTime}
-          setTurnStartTime={setTurnStartTime}
-          ballsOnTable={ballsOnTable}
-          setBallsOnTable={setBallsOnTable}
-          onFinishGame={handleFinishGame}
-          onStartNewGame={handleStartNewGame}
-          onViewHistory={handleViewHistory}
-          onGoToSetup={handleGoToSetup}
-          onViewTrends={handleViewTrends}
-          onSignOut={handleSignOut}
-        />
+        <NativeOptionsContext.Provider
+          value={
+            native && scoring
+              ? {
+                  ...controls,
+                  themeButton,
+                  status: <SaveStatus state={saveState} showSaved />,
+                }
+              : null
+          }
+        >
+          <GameRouter
+            gameState={gameState}
+            backend={backend}
+            user={user}
+            lastPlayers={lastPlayers}
+            lastPlayerTargetScores={lastPlayerTargetScores}
+            lastBreakingPlayerId={lastBreakingPlayerId}
+            lastShotClockSeconds={lastShotClockSeconds}
+            onStartGame={handleStartGame}
+            players={players}
+            playerTargetScores={playerTargetScores}
+            gameId={currentGameId}
+            setGameId={setCurrentGameId}
+            breakingPlayerId={breakingPlayerId}
+            shotClockSeconds={shotClockSeconds}
+            matchStartTime={matchStartTime}
+            matchEndTime={matchEndTime}
+            setMatchStartTime={setMatchStartTime}
+            setMatchEndTime={setMatchEndTime}
+            turnStartTime={turnStartTime}
+            setTurnStartTime={setTurnStartTime}
+            ballsOnTable={ballsOnTable}
+            setBallsOnTable={setBallsOnTable}
+            onFinishGame={handleFinishGame}
+            onStartNewGame={handleStartNewGame}
+            onViewHistory={handleViewHistory}
+            onGoToSetup={handleGoToSetup}
+            onViewTrends={handleViewTrends}
+            onSignOut={handleSignOut}
+            profileAppearance={themeButton}
+          />
+        </NativeOptionsContext.Provider>
       </main>
 
       {renderAuthModal({

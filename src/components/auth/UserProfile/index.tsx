@@ -24,6 +24,7 @@ interface UserProfileProps {
    * full-screen route in GameRouter passes `showPageTitle`.
    */
   showPageTitle?: boolean;
+  appearance?: React.ReactNode;
 }
 
 const UserProfile: React.FC<UserProfileProps> = ({
@@ -31,6 +32,7 @@ const UserProfile: React.FC<UserProfileProps> = ({
   user,
   onSignOut,
   showPageTitle = false,
+  appearance,
 }) => {
   const feedback = useProfileFeedback();
   const {
@@ -62,6 +64,7 @@ const UserProfile: React.FC<UserProfileProps> = ({
       <ProfileStatusMessages error={feedback.error} message={feedback.message} />
 
       <div className="space-y-4">
+        {appearance}
         <AccountSection
           user={user}
           statsLoading={statsLoading}

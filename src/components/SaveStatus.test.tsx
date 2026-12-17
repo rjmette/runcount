@@ -5,9 +5,25 @@ import { persistGameHelper } from '../hooks/useGameSave';
 import { GameConflictError } from '../lib/awsApiClient';
 import { createMockGameData } from '../testing/factories';
 
-import { SaveStatus } from './SaveStatus';
+import { SaveStatus, useSaveStatus } from './SaveStatus';
 
 import type { GameBackend } from '../backend/types';
+
+const Status = ({
+  backend,
+  user,
+  attentionOnly = false,
+}: {
+  backend: GameBackend;
+  user: { id: string };
+  attentionOnly?: boolean;
+}) => (
+  <SaveStatus
+    state={useSaveStatus(backend, user)}
+    showSaved
+    attentionOnly={attentionOnly}
+  />
+);
 
 describe('save notifications', () => {
   const onError = vi.fn();
@@ -28,7 +44,7 @@ describe('save notifications', () => {
     const saveGame = vi.fn().mockRejectedValue(error);
     const backend = { saveGame } as unknown as GameBackend;
     const game = createMockGameData({ id: crypto.randomUUID() });
-    render(<SaveStatus user={user} backend={backend} showSaved />);
+    render(<Status user={user} backend={backend} attentionOnly />);
     const saveTurn = () =>
       act(async () => {
         await persistGameHelper({
@@ -48,6 +64,7 @@ describe('save notifications', () => {
 
   it('keeps one pending status without error toasts across offline turns', async () => {
     const { saveTurn, saveGame } = setup(new Error('offline'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     await saveTurn();
     await saveTurn();
     expect(onError).not.toHaveBeenCalled();
@@ -57,12 +74,14 @@ describe('save notifications', () => {
     await act(async () => {
       window.dispatchEvent(new Event('online'));
     });
-    expect(await screen.findByText('Synced')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(syncStatus({ id: 'offline-player' }).count).toBe(0);
   });
 
   it('still warns about a conflicting cloud revision', async () => {
     const { saveTurn } = setup(new GameConflictError('Game changed elsewhere'));
     await saveTurn();
+    expect(screen.getByRole('status')).toHaveTextContent('Cloud conflict');
     expect(onError).toHaveBeenCalledWith(
       expect.objectContaining({ detail: 'Game changed elsewhere' }),
     );
@@ -103,7 +122,7 @@ it('recovers an offline finish for the same account on reconnect without duplica
   const revision = saveGame.mock.calls[0][0].revision;
   await retryPending(backend, { id: 'b' });
   expect(saveGame).toHaveBeenCalledTimes(1);
-  render(<SaveStatus user={user} backend={backend} showSaved />);
+  render(<Status user={user} backend={backend} />);
   await screen.findByRole('button', { name: 'Retry sync' });
   await waitFor(() => expect(saveGame).toHaveBeenCalledTimes(2));
   saveGame.mockResolvedValue(undefined);

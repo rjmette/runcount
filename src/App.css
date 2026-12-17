@@ -2,6 +2,143 @@
   text-align: center;
 }
 
+/* Capacitor supplies the insets on older Android WebViews. */
+.rcs-app[data-native] {
+  --native-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+}
+.rcs-app[data-native] .rc-toolbar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 40;
+  background: var(--rc-bottombar-bg);
+  border-top: 1px solid var(--rc-line-2);
+  padding: 7px max(8px, var(--safe-area-inset-right, env(safe-area-inset-right, 0px)))
+    calc(7px + var(--native-bottom))
+    max(8px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+}
+.rcs-app[data-native] .rc-scope {
+  padding-bottom: calc(104px + var(--native-bottom));
+}
+@media (min-width: 701px) {
+  .rcs-app[data-native] .rc-toolbar {
+    flex-wrap: wrap;
+    padding-block: 12px calc(12px + var(--native-bottom));
+  }
+  .rcs-app[data-native] .rc-pill {
+    min-height: 48px;
+    padding-inline: clamp(8px, 1.5vw, 16px);
+  }
+}
+.rcs-app[data-native] .rcs-tabs {
+  padding: 0 4px;
+}
+.rcs-app[data-native] .rcs-tab {
+  flex: 1 0 auto;
+  min-height: 48px;
+  padding: 0 6px;
+}
+@media (max-width: 380px) {
+  .rcs-app[data-native] .rc-card {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+  .rcs-app[data-native] .rc-card-top {
+    flex-wrap: wrap;
+    gap: 4px;
+    min-height: 52px;
+    align-content: flex-start;
+  }
+  .rcs-app[data-native] .rc-name {
+    flex-basis: 100%;
+  }
+  .rcs-app[data-native] .rc-statstrip .si {
+    padding-inline: 1px;
+  }
+}
+.rc-native-tools {
+  display: flex;
+  align-items: center;
+  padding: 0 4px 0 16px;
+  font-size: 13px;
+}
+.rc-native-tools > [role] {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0;
+  text-align: left;
+  font-size: inherit;
+}
+.rc-native-tools [data-sync]::before {
+  content: '';
+  flex: 0 0 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rcs-muted);
+}
+.rc-native-tools [data-sync='synced']::before {
+  background: #22b873;
+}
+.rc-native-tools [data-sync='pending']::before {
+  background: #e5a22d;
+}
+.rc-native-tools [data-sync='conflict']::before {
+  background: #ed5959;
+}
+.rc-native-options .rc-native-tools {
+  border-bottom: 1px solid var(--rcs-line);
+  margin-bottom: 4px;
+}
+.rc-native-options button,
+.rc-native-tools button,
+.rc-native-theme {
+  min-height: 48px;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.rc-native-tools [role='status'] button,
+.rc-native-signin {
+  margin-left: auto;
+  padding: 0 10px;
+  color: var(--rcs-tab-on);
+  text-decoration: none;
+}
+.rc-native-options,
+.rc-native-theme {
+  color: var(--rcs-txt);
+  background: var(--rcs-surface);
+  border: 1px solid var(--rcs-line);
+  border-radius: 16px;
+}
+.rc-native-theme {
+  padding: 0 14px;
+}
+.rc-native-options .rc-native-theme,
+.rc-native-tools .rc-native-theme {
+  border: 0;
+  background: transparent;
+}
+.rc-native-options {
+  width: min(20rem, 90vw);
+  margin: auto;
+  font-size: 16px;
+}
+.rc-native-options button {
+  border-radius: 10px;
+}
+.rc-native-options button:hover,
+.rc-native-options button:active {
+  background: var(--rcs-surface-2);
+}
+.rc-native-options::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
 .App-logo {
   height: 40vmin;
   pointer-events: none;

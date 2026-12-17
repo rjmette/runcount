@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 
 import { MatchTimer } from '../../MatchTimer';
+import { GameOptions } from '../../NativeToolbar';
 
 interface GameScoringToolbarProps {
   isUndoEnabled: boolean;
@@ -82,30 +83,31 @@ export const GameScoringToolbar: FC<GameScoringToolbarProps> = ({
       End Game
     </button>
 
-    <button
-      type="button"
-      onClick={onShowHelp}
-      className="rc-pill icon-only"
-      title="Show straight pool help"
-      aria-label="Show help"
-    >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.8}
+    <GameOptions onShowHelp={onShowHelp}>
+      <button
+        type="button"
+        onClick={onShowHelp}
+        className="rc-pill icon-only"
+        title="Show straight pool help"
+        aria-label="Show help"
       >
-        <circle cx="12" cy="12" r="9" />
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .9-1 1.7M12 17h.01"
-        />
-      </svg>
-      <span className="rc-pill-mob">Help</span>
-    </button>
-
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.8}
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .9-1 1.7M12 17h.01"
+          />
+        </svg>
+        <span className="rc-pill-mob">Help</span>
+      </button>
+    </GameOptions>
     <span className="rc-toolbar-sep" aria-hidden="true" />
 
     <MatchTimer

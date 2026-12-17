@@ -14,6 +14,10 @@ const { open, listen } = vi.hoisted(() => ({
 }));
 
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true } }));
+vi.mock('@capacitor/status-bar', () => ({
+  StatusBar: { setStyle: vi.fn().mockResolvedValue(undefined) },
+  Style: { Dark: 'DARK', Light: 'LIGHT' },
+}));
 vi.mock('@capacitor/app', () => ({ App: { addListener: listen } }));
 vi.mock('@capacitor/browser', () => ({ Browser: { open, close: async () => {} } }));
 
@@ -35,7 +39,17 @@ async function startGoogleLogin() {
   await act(() => callback({ url: `runcount://auth/callback?code=test&state=${state}` }));
 }
 
-it('replaces Sign in with the profile button after a native Google return', async () => {
+it('keeps guest sign-in and appearance controls without the web title bar', async () => {
+  render(<App />);
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /fullscreen/i })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Light mode' }));
+  expect(screen.getByRole('button', { name: 'Dark mode' })).toBeVisible();
+  expect(localStorage.getItem('runcount_theme')).toBe('light');
+});
+
+it('replaces Sign in with the profile tab after a native Google return', async () => {
   const claims = btoa(JSON.stringify({ sub: 'player', email: 'player@example.com' }));
   vi.stubGlobal(
     'fetch',
@@ -48,9 +62,15 @@ it('replaces Sign in with the profile button after a native Google return', asyn
     ),
   );
   await startGoogleLogin();
-  expect(await screen.findByRole('button', { name: 'Open profile menu' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'My Profile' })).toBeVisible();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Open profile menu' }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Light mode' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'My Profile' }));
+  expect(await screen.findByRole('button', { name: 'Light mode' })).toBeVisible();
 });
 
 it('shows an error when the native token exchange fails', async () => {

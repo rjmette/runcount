@@ -49,6 +49,7 @@ interface GameRouterProps {
   // Game history props
   onGoToSetup: () => void;
   onViewTrends: () => void;
+  profileAppearance?: ReactNode;
   // Profile props
   onSignOut: () => Promise<void>;
 }
@@ -100,6 +101,7 @@ export const GameRouter: FC<GameRouterProps> = ({
   onViewHistory,
   onGoToSetup,
   onViewTrends,
+  profileAppearance,
   onSignOut,
 }) => {
   const renderSetup = () => (
@@ -167,7 +169,13 @@ export const GameRouter: FC<GameRouterProps> = ({
       break;
     case 'profile':
       route = user ? (
-        <UserProfile backend={backend} user={user} onSignOut={onSignOut} showPageTitle />
+        <UserProfile
+          backend={backend}
+          user={user}
+          onSignOut={onSignOut}
+          appearance={profileAppearance}
+          showPageTitle
+        />
       ) : (
         renderSetup()
       );
