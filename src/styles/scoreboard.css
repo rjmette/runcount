@@ -533,7 +533,9 @@ html.dark .rc-card .rc-score.negative {
   gap: 12px;
   box-shadow: var(--rc-strip-shadow);
 }
-.rc-miss {
+.rc-turn-end {
+  --turn-start: var(--rc-accent);
+  --turn-end: var(--rc-accent-strong);
   width: 100%;
   padding: 26px;
   border: none;
@@ -544,23 +546,27 @@ html.dark .rc-card .rc-score.negative {
   letter-spacing: 0.01em;
   color: #fff;
   cursor: pointer;
-  background: linear-gradient(180deg, var(--rc-accent), var(--rc-accent-strong));
+  background: linear-gradient(180deg, var(--turn-start), var(--turn-end));
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.25) inset,
-    0 8px 22px color-mix(in srgb, var(--rc-accent-strong) 35%, transparent);
+    0 8px 22px color-mix(in srgb, var(--turn-end) 35%, transparent);
   transition:
     filter 0.15s,
     transform 0.05s;
 }
-.rc-miss:hover {
+.rc-turn-end.safety {
+  --turn-start: #09847e;
+  --turn-end: #056763;
+}
+.rc-turn-end:hover {
   filter: brightness(1.07);
 }
-.rc-miss:active {
+.rc-turn-end:active {
   transform: translateY(1px);
 }
 .rc-actions-row {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .rc-act {
@@ -794,7 +800,7 @@ html.dark .rc-card .rc-score.negative {
     gap: 9px;
     border-radius: 13px;
   }
-  .rc-miss {
+  .rc-turn-end {
     padding: 16px;
     font-size: 18px;
     border-radius: 11px;

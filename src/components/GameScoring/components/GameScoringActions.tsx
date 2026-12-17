@@ -8,14 +8,19 @@ interface GameScoringActionsProps {
 
 export const GameScoringActions: FC<GameScoringActionsProps> = ({ onActionClick }) => (
   <div className="rc-actions">
-    <button type="button" onClick={() => onActionClick('miss')} className="rc-miss">
-      Miss
-    </button>
-
     <div className="rc-actions-row">
-      <button type="button" onClick={() => onActionClick('safety')} className="rc-act">
+      <button type="button" onClick={() => onActionClick('miss')} className="rc-turn-end">
+        Miss
+      </button>
+      <button
+        type="button"
+        onClick={() => onActionClick('safety')}
+        className="rc-turn-end safety"
+      >
         Safety
       </button>
+    </div>
+    <div className="rc-actions-row">
       <button type="button" onClick={() => onActionClick('foul')} className="rc-act">
         Foul
       </button>
