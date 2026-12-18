@@ -34,10 +34,12 @@ function serialize(key: string, task: () => Promise<void>) {
   return next;
 }
 
-export function saveSnapshot(backend: GameBackend, user: AppUser, game: GameData) {
+export async function saveSnapshot(backend: GameBackend, user: AppUser, game: GameData) {
   const key = keyFor(user, game.id);
   // Player objects can be mutated by the next turn before this request runs.
-  const snapshot = structuredClone({ ...game, revision: game.revision ?? uuid() });
+  const snapshot = JSON.parse(
+    JSON.stringify({ ...game, revision: game.revision ?? uuid() }),
+  ) as GameData;
   const request = serialize(key, async () => {
     const send = async (payload: GameData) => {
       await backend.saveGame(payload, user);

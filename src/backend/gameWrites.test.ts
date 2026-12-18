@@ -1,6 +1,8 @@
 import { createMockGameData } from '../testing/factories';
+import { gameKey } from '../utils/gameStorage';
+import { writeValidated } from '../utils/storage';
 
-import { saveSnapshot, deleteSnapshot, lastSynced } from './gameWrites';
+import { saveSnapshot, deleteSnapshot, lastSynced, retryPending } from './gameWrites';
 
 import type { GameBackend } from './types';
 const user = { id: 'one' };
@@ -32,4 +34,27 @@ it('resends a timed out request with the original revision before advancing', as
   expect(lastSynced(user, game.id)).toBe(saveGame.mock.calls[2][0].revision);
   await deleteSnapshot(backend, user, game.id);
   expect(lastSynced(user, game.id)).toBeNull();
+});
+
+it('retries pending saves without structuredClone and isolates synchronous copy failures', async () => {
+  vi.stubGlobal('structuredClone', undefined);
+  try {
+    const game = createMockGameData({ owner_id: user.id, revision: 'pending' });
+    writeValidated(gameKey(user, game.id), game);
+    const saveGame = vi.fn().mockResolvedValue(undefined);
+    const backend = { saveGame } as unknown as GameBackend;
+    const broken = {
+      ...game,
+      toJSON() {
+        throw new Error('copy failed');
+      },
+    };
+    await expect(saveSnapshot(backend, user, broken)).rejects.toThrow('copy failed');
+    await expect(retryPending(backend, user)).resolves.toMatchObject([
+      { status: 'fulfilled' },
+    ]);
+    expect(lastSynced(user, game.id)).toBe('pending');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
