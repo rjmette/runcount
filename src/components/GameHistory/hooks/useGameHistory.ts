@@ -55,7 +55,9 @@ export const useGameHistory = ({ backend, user }: UseGameHistoryProps) => {
 
         let data: GameData[];
         if (user) {
-          const pending = deviceGames(user).filter((game) => isPending(user, game));
+          const pending = deviceGames(user).filter(
+            (game) => game.conflictOf || isPending(user, game),
+          );
           const remote = await backend.listGames(user);
           const combined = new Map(
             (remote ?? []).filter(Boolean).map((game) => [game.id, game]),

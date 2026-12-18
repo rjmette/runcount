@@ -54,6 +54,33 @@ describe('useScoringSession', () => {
     expect(result.current.matchEndTime).toBeNull();
   });
 
+  test('continues a recovered unversioned account game under a fresh ID', () => {
+    const setGameId = vi.fn();
+    const saved: GameData = {
+      id: 'legacy',
+      owner_id: 'one',
+      date: new Date(),
+      players: makePlayers(['Alice', 'Bob']),
+      actions: [],
+      completed: false,
+      winner_id: null,
+    };
+    const { result } = renderHook(() =>
+      useScoringSession({
+        players: ['Alice', 'Bob'],
+        playerTargetScores: {},
+        gameId: saved.id,
+        setGameId,
+        breakingPlayerId: 0,
+        getGameState: () => saved,
+        persistGame: vi.fn(),
+      }),
+    );
+    expect(setGameId).toHaveBeenCalledWith(expect.any(String));
+    expect(setGameId).not.toHaveBeenCalledWith(saved.id);
+    expect(result.current.saveHead.current).toBe(saved);
+  });
+
   test('restores existing game state including timing and inning', () => {
     const now = new Date('2025-01-01T15:00:00Z');
     const turn = new Date(now.getTime() + 45000);

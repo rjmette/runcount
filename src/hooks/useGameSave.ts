@@ -1,9 +1,12 @@
+import { useRef } from 'react';
+
 import { v4 as uuid } from 'uuid';
 
-import { saveSnapshot } from '../backend/gameWrites';
+import { lastSynced, saveSnapshot } from '../backend/gameWrites';
 import { GameConflictError } from '../lib/awsApiClient';
-import { gameKey } from '../utils/gameStorage';
-import { writeValidated } from '../utils/storage';
+import { activeKey, gameKey, hasImportedCopy } from '../utils/gameStorage';
+import { isValidGameData } from '../utils/gameValidation';
+import { readValidated, writeValidated } from '../utils/storage';
 
 import type { GameBackend } from '../backend/types';
 import type { AppUser } from '../types/auth';
@@ -22,6 +25,7 @@ type UseGameSaveArgs = {
 type WinnerId = number | string | null;
 
 export const persistGameHelper = async (options: {
+  saveHead?: { current: GameData | null };
   backend: GameBackend;
   user: AppUser | null;
   saveGameState: (state: GameData) => void;
@@ -52,7 +56,28 @@ export const persistGameHelper = async (options: {
     winner_id: winnerId,
   } = options;
 
+  const { saveHead } = options;
+  const resumed = saveHead?.current;
+  const ownsActiveSlot = () => {
+    const active = readValidated(activeKey(user), isValidGameData, null);
+    return (
+      !active ||
+      (active.id === (resumed?.id ?? gameId) && active.revision === resumed?.revision)
+    );
+  };
+  const parent = (resumed?.conflictOf ?? resumed?.id) === gameId ? resumed : null;
+  const previousRevision = parent?.revision;
+  const ancestors =
+    user && previousRevision
+      ? [
+          previousRevision,
+          ...(lastSynced(user, gameId) === previousRevision
+            ? []
+            : (parent?.ancestors ?? [])),
+        ]
+      : [];
   const snapshot: GameData = {
+    ...(user ? { previousRevision, ancestors } : {}),
     revision: user ? uuid() : undefined,
     deleted: false,
     owner_id: user?.id,
@@ -67,9 +92,40 @@ export const persistGameHelper = async (options: {
     endTime: matchEndTime,
     turnStartTime,
   };
+  if (user) {
+    const stored = readValidated(gameKey(user, gameId), isValidGameData, null);
+    const synced = lastSynced(user, gameId);
+    if (
+      parent?.conflictOf ||
+      (!stored && previousRevision && hasImportedCopy(user, gameId)) ||
+      (stored && stored.revision !== previousRevision) ||
+      (synced && !ancestors.includes(synced))
+    ) {
+      // Keep the stale tab's work out of both the active slot and the upload queue.
+      const draft = {
+        ...snapshot,
+        id: parent?.conflictOf ? parent.id : uuid(),
+        conflictOf: gameId,
+        revision: undefined,
+      };
+      if (saveHead) saveHead.current = draft;
+      const saved = writeValidated(gameKey(user, draft.id), draft);
+      window.dispatchEvent(
+        new CustomEvent('appError', {
+          detail: saved
+            ? 'This match changed in another tab. Your edits are in a separate device copy in history.'
+            : 'This match changed in another tab. Unable to save your edits. Keep this screen open.',
+        }),
+      );
+      return;
+    }
+    if (saveHead) saveHead.current = snapshot;
+  }
   const savedLocally = writeValidated(gameKey(user, gameId), snapshot);
-  if (!completed) saveGameState(snapshot);
-  else if (savedLocally) clearGameState();
+  if (!user || ownsActiveSlot()) {
+    if (!completed) saveGameState(snapshot);
+    else if (savedLocally) clearGameState();
+  }
   window.dispatchEvent(
     new CustomEvent('runcount:local-save', { detail: { savedLocally, owner: user?.id } }),
   );
@@ -88,7 +144,7 @@ export const persistGameHelper = async (options: {
 
   try {
     await saveSnapshot(backend, user, snapshot);
-    if (completed && !savedLocally) clearGameState();
+    if (completed && !savedLocally && ownsActiveSlot()) clearGameState();
   } catch (err) {
     // SaveStatus already shows pending uploads and offers a manual retry.
     if (savedLocally && !(err instanceof GameConflictError)) return;
@@ -115,6 +171,7 @@ export const useGameSave = ({
   matchStartTime,
   matchEndTime,
 }: UseGameSaveArgs) => {
+  const saveHead = useRef<GameData | null>(null);
   const persistGame = async (
     gameId: string,
     players: Player[],
@@ -125,6 +182,7 @@ export const useGameSave = ({
     endTime?: string,
   ) => {
     await persistGameHelper({
+      saveHead,
       backend,
       user,
       saveGameState,

@@ -8,6 +8,7 @@ import type { AppUser } from '../../../types/auth';
 import type { GameAction, GameData, Player } from '../../../types/game';
 
 interface UseScoringPersistArgs {
+  saveHead: { current: GameData | null };
   backend: GameBackend;
   user: AppUser | null;
   currentBreakingPlayerId: number;
@@ -21,6 +22,7 @@ interface UseScoringPersistArgs {
 const toIso = (date: Date | null | undefined) => (date ? date.toISOString() : undefined);
 
 export const useScoringPersist = ({
+  saveHead,
   backend,
   user,
   currentBreakingPlayerId,
@@ -45,6 +47,7 @@ export const useScoringPersist = ({
     ) => {
       try {
         await persistGameHelper({
+          saveHead,
           backend,
           user,
           saveGameState,
@@ -65,6 +68,7 @@ export const useScoringPersist = ({
       }
     },
     [
+      saveHead,
       backend,
       user,
       saveGameState,

@@ -45,9 +45,11 @@ describe('save notifications', () => {
     const backend = { saveGame } as unknown as GameBackend;
     const game = createMockGameData({ id: crypto.randomUUID() });
     render(<Status user={user} backend={backend} attentionOnly />);
+    const saveHead = { current: null };
     const saveTurn = () =>
       act(async () => {
         await persistGameHelper({
+          saveHead,
           backend,
           user,
           gameId: game.id,

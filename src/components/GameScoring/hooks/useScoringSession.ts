@@ -95,6 +95,7 @@ export const useScoringSession = ({
     return null;
   });
 
+  const saveHead = useRef<GameData | null>(null);
   const initializedRef = useRef(false);
   useEffect(() => {
     if (initializedRef.current) return;
@@ -102,6 +103,10 @@ export const useScoringSession = ({
 
     const savedGameState = getGameState();
     if (savedGameState && savedGameState.id === gameId) {
+      // A legacy cloud row has no revision to condition an edit on. Continue
+      // under a fresh ID, leaving the original untouched until and after a save.
+      if (savedGameState.owner_id && !savedGameState.revision) setGameId(uuidv4());
+      saveHead.current = savedGameState;
       setActions(savedGameState.actions);
 
       const restoredBreakingPlayer = getRestoredBreakingPlayerIndex(
@@ -157,6 +162,7 @@ export const useScoringSession = ({
   }, []);
 
   return {
+    saveHead,
     activePlayerIndex,
     setActivePlayerIndex,
     playerData,

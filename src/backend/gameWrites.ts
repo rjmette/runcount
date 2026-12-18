@@ -1,7 +1,13 @@
 import { v4 as uuid } from 'uuid';
 
 import { GameConflictError } from '../lib/awsApiClient';
-import { gameKey, storageScope, deviceKeys } from '../utils/gameStorage';
+import {
+  gameKey,
+  storageScope,
+  deviceKeys,
+  forkRejectedImport,
+  copyDeviceGames,
+} from '../utils/gameStorage';
 import { isValidGameData } from '../utils/gameValidation';
 import {
   safeGet,
@@ -34,25 +40,61 @@ function serialize(key: string, task: () => Promise<void>) {
   return next;
 }
 
-export function saveSnapshot(backend: GameBackend, user: AppUser, game: GameData) {
+export async function saveSnapshot(backend: GameBackend, user: AppUser, game: GameData) {
   const key = keyFor(user, game.id);
   // Player objects can be mutated by the next turn before this request runs.
-  const snapshot = structuredClone({ ...game, revision: game.revision ?? uuid() });
+  const snapshot = JSON.parse(
+    JSON.stringify({ ...game, revision: game.revision ?? uuid() }),
+  ) as GameData;
   const request = serialize(key, async () => {
     const send = async (payload: GameData) => {
-      await backend.saveGame(payload, user);
+      const before = safeGet(key);
+      try {
+        await backend.saveGame(payload, user);
+      } catch (error) {
+        if (error instanceof GameConflictError && !before && !safeGet(key)) {
+          const copy = forkRejectedImport(user, payload, snapshot);
+          if (copy) {
+            safeRemove(key + ':sending');
+            await saveSnapshot(backend, user, copy);
+            return false;
+          }
+        }
+        throw error;
+      }
+      // Another tab may have replayed this write and advanced while we waited.
+      if (safeGet(key) !== before) return;
       if (!safeSet(key, payload.revision!))
         throw new Error('Unable to record sync status');
-      safeRemove(key + ':sending');
+      if (
+        readValidated(key + ':sending', isValidGameData, null)?.revision ===
+        payload.revision
+      )
+        safeRemove(key + ':sending');
     };
     // Preserve the exact request across an ambiguous timeout. A duplicate revision
     // is acknowledged by the API without updating the row a second time.
     const interrupted = readValidated(key + ':sending', isValidGameData, null);
-    if (interrupted?.revision && interrupted.revision !== safeGet(key))
-      await send(interrupted);
-    const previousRevision = safeGet(key) ?? undefined;
-    if (snapshot.revision === previousRevision) return;
-    const payload = { ...snapshot, previousRevision };
+    const { ancestors, ...payload } = snapshot;
+    const lineage =
+      ancestors ?? (payload.previousRevision ? [payload.previousRevision] : []);
+    const conflict = () =>
+      new GameConflictError('This match changed elsewhere. Review your local copy.');
+    if (payload.revision === safeGet(key)) return;
+    if (interrupted?.revision && interrupted.revision !== safeGet(key)) {
+      if (
+        interrupted.revision !== payload.revision &&
+        !lineage.includes(interrupted.revision)
+      )
+        throw conflict();
+      if ((await send(interrupted)) === false) return;
+      if (interrupted.revision === payload.revision) return;
+    }
+    const acknowledged = safeGet(key);
+    if (acknowledged === payload.revision) return;
+    if (acknowledged && !lineage.includes(acknowledged)) throw conflict();
+    // Only collapse offline turns onto a known ancestor of this scoring session.
+    if (acknowledged) payload.previousRevision = acknowledged;
     writeValidated(key + ':sending', payload);
     await send(payload);
   });
@@ -73,7 +115,8 @@ export function saveSnapshot(backend: GameBackend, user: AppUser, game: GameData
 export function deleteSnapshot(backend: GameBackend, user: AppUser, id: string) {
   const key = keyFor(user, id);
   return serialize(key, async () => {
-    await backend.deleteGame(id);
+    const local = readValidated(gameKey(user, id), isValidGameData, null);
+    if (!local?.conflictOf) await backend.deleteGame(id);
     safeRemove(key + ':sending');
     safeRemove(key);
     safeRemove(gameKey(user, id));
@@ -119,4 +162,19 @@ export function retryPending(backend: GameBackend, user: AppUser) {
     (game) => isPending(user, game) && !tails.has(keyFor(user, game.id)),
   );
   return Promise.allSettled(queued.map((game) => saveSnapshot(backend, user, game)));
+}
+
+export async function importDeviceGames(backend: GameBackend, user: AppUser | null) {
+  const remote = user ? await backend.listGames(user) : [];
+  const copies = copyDeviceGames(user, remote);
+  if (!user) return;
+  for (const { copy, reuse } of copies) {
+    if (reuse && copy.revision && !safeSet(keyFor(user, copy.id), copy.revision))
+      throw new Error('Unable to record sync status');
+  }
+  await Promise.all(
+    copies
+      .filter(({ reuse }) => !reuse)
+      .map(({ copy }) => saveSnapshot(backend, user, copy)),
+  );
 }
