@@ -55,6 +55,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
   });
 
   const {
+    saveHead,
     activePlayerIndex,
     setActivePlayerIndex,
     playerData,
@@ -95,6 +96,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
   const { persistGame } = useScoringPersist({
     backend,
     user: scoringUser,
+    saveHead,
     currentBreakingPlayerId,
     matchStartTime,
     matchEndTime,
@@ -258,6 +260,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
       void persistGameHelper({
         backend,
         user: scoringUser,
+        saveHead,
         saveGameState,
         clearGameState,
         matchStartTime: matchStartTime ? matchStartTime.toISOString() : undefined,
@@ -305,6 +308,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
         void persistGameHelper({
           backend,
           user: scoringUser,
+          saveHead,
           saveGameState,
           clearGameState,
           gameId,
@@ -324,6 +328,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
       gameId,
       matchStartTime,
       scoringUser,
+      saveHead,
       backend,
       clearGameState,
       playerData,

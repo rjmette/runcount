@@ -50,11 +50,25 @@ export async function saveSnapshot(backend: GameBackend, user: AppUser, game: Ga
     // Preserve the exact request across an ambiguous timeout. A duplicate revision
     // is acknowledged by the API without updating the row a second time.
     const interrupted = readValidated(key + ':sending', isValidGameData, null);
-    if (interrupted?.revision && interrupted.revision !== safeGet(key))
+    const { ancestors, ...payload } = snapshot;
+    const lineage =
+      ancestors ?? (payload.previousRevision ? [payload.previousRevision] : []);
+    const conflict = () =>
+      new GameConflictError('This match changed elsewhere. Review your local copy.');
+    if (payload.revision === safeGet(key)) return;
+    if (interrupted?.revision && interrupted.revision !== safeGet(key)) {
+      if (
+        interrupted.revision !== payload.revision &&
+        !lineage.includes(interrupted.revision)
+      )
+        throw conflict();
       await send(interrupted);
-    const previousRevision = safeGet(key) ?? undefined;
-    if (snapshot.revision === previousRevision) return;
-    const payload = { ...snapshot, previousRevision };
+      if (interrupted.revision === payload.revision) return;
+    }
+    const acknowledged = safeGet(key);
+    if (acknowledged && !lineage.includes(acknowledged)) throw conflict();
+    // Only collapse offline turns onto a known ancestor of this scoring session.
+    if (acknowledged) payload.previousRevision = acknowledged;
     writeValidated(key + ':sending', payload);
     await send(payload);
   });

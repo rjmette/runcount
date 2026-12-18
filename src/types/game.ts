@@ -36,6 +36,9 @@ export interface GameSettings {
 export interface GameData {
   revision?: string;
   previousRevision?: string;
+  // Local lineage lets retries skip unsent intermediate turns after a restart.
+  ancestors?: string[];
+  conflictOf?: string;
   id: string;
   date: Date | string;
   players: Player[];

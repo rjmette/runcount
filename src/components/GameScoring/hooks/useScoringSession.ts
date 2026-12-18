@@ -95,6 +95,7 @@ export const useScoringSession = ({
     return null;
   });
 
+  const saveHead = useRef<GameData | null>(null);
   const initializedRef = useRef(false);
   useEffect(() => {
     if (initializedRef.current) return;
@@ -102,6 +103,7 @@ export const useScoringSession = ({
 
     const savedGameState = getGameState();
     if (savedGameState && savedGameState.id === gameId) {
+      saveHead.current = savedGameState;
       setActions(savedGameState.actions);
 
       const restoredBreakingPlayer = getRestoredBreakingPlayerIndex(
@@ -157,6 +159,7 @@ export const useScoringSession = ({
   }, []);
 
   return {
+    saveHead,
     activePlayerIndex,
     setActivePlayerIndex,
     playerData,
