@@ -246,10 +246,18 @@ const GameScoring: React.FC<GameScoringProps> = ({
     setShowBOTModal,
   });
 
+  const showSummary = () => {
+    // A stale finish is stored under its own ID. Leave the scoring ID alone
+    // until navigation so all edits in this tab stay on the same draft.
+    const saved = saveHead.current;
+    if (saved?.conflictOf && saved.conflictOf === gameId) setGameId(saved.id);
+    finishGame();
+  };
+
   const handleEndGame = (winnerId: number | null) => {
     // The target-reaching action already persisted the final score.
     if (gameWinner) {
-      finishGame();
+      showSummary();
       return;
     }
     if (gameId) {
@@ -277,7 +285,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
       clearGameState();
     }
 
-    finishGame();
+    showSummary();
   };
 
   const handleChangeBreaker = useCallback(

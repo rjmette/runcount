@@ -5,6 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import GameScoring from '..';
+import { deviceGames } from '../../../backend/gameWrites';
+import { gameKey } from '../../../utils/gameStorage';
+import { writeValidated } from '../../../utils/storage';
 
 import type * as GamePersistContextModule from '../../../context/GamePersistContext';
 
@@ -33,6 +36,45 @@ describe('GameScoring integration', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     localStorage.clear();
+  });
+
+  test('opens the device copy in the summary when a stale tab finishes', async () => {
+    const user = { id: 'scorer' };
+    const setGameId = vi.fn();
+    const finishGame = vi.fn();
+    const scoring = (id: string | null) => (
+      <GameScoring
+        players={['Alice', 'Bob']}
+        playerTargetScores={{ Alice: 5, Bob: 5 }}
+        gameId={id}
+        setGameId={setGameId}
+        finishGame={finishGame}
+        backend={backend}
+        user={user}
+        breakingPlayerId={0}
+        shotClockSeconds={15}
+        matchStartTime={null}
+        matchEndTime={null}
+        setMatchStartTime={() => {}}
+        setMatchEndTime={() => {}}
+        turnStartTime={null}
+        setTurnStartTime={() => {}}
+        ballsOnTable={15}
+        setBallsOnTable={() => {}}
+      />
+    );
+    const { rerender } = render(scoring(null));
+    const [original] = deviceGames(user);
+    rerender(scoring(original.id));
+    writeValidated(gameKey(user, original.id), { ...original, revision: 'other-tab' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'End Game' }));
+    await userEvent.click(screen.getAllByRole('button', { name: 'End Game' }).at(-1)!);
+
+    const draft = deviceGames(user).find((game) => game.conflictOf === original.id);
+    expect(draft?.completed).toBe(true);
+    expect(setGameId).toHaveBeenLastCalledWith(draft?.id);
+    expect(finishGame).toHaveBeenCalledTimes(1);
   });
 
   test('renders two players and allows opening Balls On Table flow', async () => {
