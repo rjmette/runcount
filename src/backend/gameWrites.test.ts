@@ -1,7 +1,8 @@
+import { GameConflictError } from '../lib/awsApiClient';
 import { createMockGameData } from '../testing/factories';
-import { activeKey, importCandidates, gameKey } from '../utils/gameStorage';
+import { activeKey, importCandidates, gameKey, storageScope } from '../utils/gameStorage';
 import { isValidGameData } from '../utils/gameValidation';
-import { readValidated, writeValidated } from '../utils/storage';
+import { safeSet, readValidated, writeValidated } from '../utils/storage';
 
 import {
   importDeviceGames,
@@ -137,6 +138,28 @@ describe('recovering guest games into an account', () => {
     expect(saveGame.mock.calls.map(([game]) => game.id)).toEqual([active.id, active.id]);
     expect(syncStatus(user).count).toBe(0);
   });
+  it('recovers an import when a tombstone rejects the first upload after an offline retry', async () => {
+    const saveGame = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new GameConflictError('deleted'))
+      .mockResolvedValue(undefined);
+    const backend = {
+      listGames: vi.fn().mockResolvedValue([]),
+      saveGame,
+    } as unknown as GameBackend;
+    await expect(importDeviceGames(backend, user)).rejects.toThrow('offline');
+    await retryPending(backend, user);
+    const active = readValidated(activeKey(user), isValidGameData, null)!;
+    expect(active.id).not.toBe(source.id);
+    expect(saveGame.mock.calls.map(([g]) => g.id)).toEqual([
+      source.id,
+      source.id,
+      active.id,
+    ]);
+    expect(importCandidates(user)).toHaveLength(0);
+    expect(syncStatus(user).count).toBe(0);
+  });
   it('does not assume a missing cloud row when lookup fails', async () => {
     const backend = {
       listGames: vi.fn().mockRejectedValue(new Error('offline')),
@@ -144,4 +167,25 @@ describe('recovering guest games into an account', () => {
     await expect(importDeviceGames(backend, user)).rejects.toThrow('offline');
     expect(importCandidates(user)).toHaveLength(1);
   });
+});
+
+it('does not roll back a newer acknowledgement or erase another tab’s pending upload', async () => {
+  const game = createMockGameData({ revision: 'slow' });
+  const key = storageScope(user) + 'revision:' + game.id;
+  const newer = { ...game, revision: 'newer', previousRevision: 'finished' };
+  const saveGame = vi.fn(async () => {
+    safeSet(key, 'finished');
+    writeValidated(key + ':sending', newer);
+  });
+  await saveSnapshot({ saveGame } as unknown as GameBackend, user, game);
+  expect(lastSynced(user, game.id)).toBe('finished');
+  expect(readValidated(key + ':sending', isValidGameData, null)).toEqual(newer);
+});
+it('discards device-only drafts without creating cloud tombstones', async () => {
+  const draft = createMockGameData({ conflictOf: 'original', owner_id: user.id });
+  writeValidated(gameKey(user, draft.id), draft);
+  const deleteGame = vi.fn();
+  await deleteSnapshot({ deleteGame } as unknown as GameBackend, user, draft.id);
+  expect(deleteGame).not.toHaveBeenCalled();
+  expect(readValidated(gameKey(user, draft.id), isValidGameData, null)).toBeNull();
 });

@@ -106,7 +106,7 @@ export const useScoringSession = ({
       // A legacy cloud row has no revision to condition an edit on. Continue
       // under a fresh ID, leaving the original untouched until and after a save.
       if (savedGameState.owner_id && !savedGameState.revision) setGameId(uuidv4());
-      else saveHead.current = savedGameState;
+      saveHead.current = savedGameState;
       setActions(savedGameState.actions);
 
       const restoredBreakingPlayer = getRestoredBreakingPlayerIndex(

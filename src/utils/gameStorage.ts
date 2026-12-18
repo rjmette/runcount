@@ -1,7 +1,7 @@
 import { v4 as uuid } from 'uuid';
 
 import { isValidGameData } from './gameValidation';
-import { readValidated, safeGet, safeSet, writeValidated } from './storage';
+import { readValidated, safeGet, safeRemove, safeSet, writeValidated } from './storage';
 
 import type { AppUser } from '../types/auth';
 import type { GameData } from '../types/game';
@@ -21,6 +21,11 @@ export function deviceKeys() {
 
 const importedKey = (user: AppUser, id: string) => storageScope(user) + 'import:' + id;
 
+export function hasImportedCopy(user: AppUser, id: string) {
+  const destination = safeGet(importedKey(user, id));
+  return !!destination && !!safeGet(gameKey(user, destination));
+}
+
 export function importCandidates(user: AppUser | null) {
   const prefix = user ? gameKey(null) : 'runcount_game_';
   const active = user ? activeKey(null) : 'runcount_active_game';
@@ -34,8 +39,7 @@ export function importCandidates(user: AppUser | null) {
       const game = readValidated(key, isValidGameData, null);
       if (!game || game.owner_id || game.deleted || safeGet(gameKey(user, game.id)))
         continue;
-      const destination = user && safeGet(importedKey(user, game.id));
-      if (destination && safeGet(gameKey(user, destination))) continue;
+      if (user && hasImportedCopy(user, game.id)) continue;
       candidates.set(game.id, { key, active: key === active && !game.completed });
     }
   } catch {
@@ -102,4 +106,46 @@ export function copyDeviceGames(user: AppUser | null, remote: GameData[]) {
     copied.push({ copy, reuse: !!reuse });
   }
   return copied;
+}
+
+// A deleted row is absent from history but still reserves its ID. Also handles
+// older clients that queued an import before checking the account's history.
+export function forkRejectedImport(user: AppUser, rejected: GameData, latest: GameData) {
+  if (rejected.previousRevision || !rejected.revision || !latest.revision) return null;
+  const id = rejected.id;
+  const original = [gameKey(null, id), activeKey(null)].some((key) => {
+    const guest = readValidated(key, isValidGameData, null);
+    return (
+      guest &&
+      !guest.owner_id &&
+      !guest.deleted &&
+      guest.id === id &&
+      matchContent(guest) === matchContent(rejected)
+    );
+  });
+  if (!original || hasImportedCopy(user, id)) return null;
+  const stored = readValidated(gameKey(user, id), isValidGameData, null);
+  if (stored?.owner_id !== user.id || stored.revision !== latest.revision) return null;
+  const copy = {
+    ...stored,
+    id: uuid(),
+    revision: uuid(),
+    previousRevision: undefined,
+    ancestors: undefined,
+  };
+  const active = readValidated(activeKey(user), isValidGameData, null);
+  const target = gameKey(user, copy.id);
+  if (!writeValidated(target, copy)) throw new Error('Device storage full');
+  if (
+    !safeSet(importedKey(user, id), copy.id) ||
+    (active?.id === id &&
+      active.revision === stored.revision &&
+      !writeValidated(activeKey(user), copy))
+  ) {
+    safeRemove(target);
+    safeRemove(importedKey(user, id));
+    throw new Error('Unable to restore imported game');
+  }
+  safeRemove(gameKey(user, id));
+  return copy;
 }

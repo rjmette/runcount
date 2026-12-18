@@ -1,7 +1,13 @@
 import { v4 as uuid } from 'uuid';
 
 import { GameConflictError } from '../lib/awsApiClient';
-import { gameKey, storageScope, deviceKeys, copyDeviceGames } from '../utils/gameStorage';
+import {
+  gameKey,
+  storageScope,
+  deviceKeys,
+  forkRejectedImport,
+  copyDeviceGames,
+} from '../utils/gameStorage';
 import { isValidGameData } from '../utils/gameValidation';
 import {
   safeGet,
@@ -42,10 +48,29 @@ export async function saveSnapshot(backend: GameBackend, user: AppUser, game: Ga
   ) as GameData;
   const request = serialize(key, async () => {
     const send = async (payload: GameData) => {
-      await backend.saveGame(payload, user);
+      const before = safeGet(key);
+      try {
+        await backend.saveGame(payload, user);
+      } catch (error) {
+        if (error instanceof GameConflictError && !before && !safeGet(key)) {
+          const copy = forkRejectedImport(user, payload, snapshot);
+          if (copy) {
+            safeRemove(key + ':sending');
+            await saveSnapshot(backend, user, copy);
+            return false;
+          }
+        }
+        throw error;
+      }
+      // Another tab may have replayed this write and advanced while we waited.
+      if (safeGet(key) !== before) return;
       if (!safeSet(key, payload.revision!))
         throw new Error('Unable to record sync status');
-      safeRemove(key + ':sending');
+      if (
+        readValidated(key + ':sending', isValidGameData, null)?.revision ===
+        payload.revision
+      )
+        safeRemove(key + ':sending');
     };
     // Preserve the exact request across an ambiguous timeout. A duplicate revision
     // is acknowledged by the API without updating the row a second time.
@@ -62,10 +87,11 @@ export async function saveSnapshot(backend: GameBackend, user: AppUser, game: Ga
         !lineage.includes(interrupted.revision)
       )
         throw conflict();
-      await send(interrupted);
+      if ((await send(interrupted)) === false) return;
       if (interrupted.revision === payload.revision) return;
     }
     const acknowledged = safeGet(key);
+    if (acknowledged === payload.revision) return;
     if (acknowledged && !lineage.includes(acknowledged)) throw conflict();
     // Only collapse offline turns onto a known ancestor of this scoring session.
     if (acknowledged) payload.previousRevision = acknowledged;
@@ -89,7 +115,8 @@ export async function saveSnapshot(backend: GameBackend, user: AppUser, game: Ga
 export function deleteSnapshot(backend: GameBackend, user: AppUser, id: string) {
   const key = keyFor(user, id);
   return serialize(key, async () => {
-    await backend.deleteGame(id);
+    const local = readValidated(gameKey(user, id), isValidGameData, null);
+    if (!local?.conflictOf) await backend.deleteGame(id);
     safeRemove(key + ':sending');
     safeRemove(key);
     safeRemove(gameKey(user, id));

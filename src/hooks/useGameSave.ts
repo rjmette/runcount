@@ -4,7 +4,7 @@ import { v4 as uuid } from 'uuid';
 
 import { lastSynced, saveSnapshot } from '../backend/gameWrites';
 import { GameConflictError } from '../lib/awsApiClient';
-import { gameKey } from '../utils/gameStorage';
+import { activeKey, gameKey, hasImportedCopy } from '../utils/gameStorage';
 import { isValidGameData } from '../utils/gameValidation';
 import { readValidated, writeValidated } from '../utils/storage';
 
@@ -57,10 +57,15 @@ export const persistGameHelper = async (options: {
   } = options;
 
   const { saveHead } = options;
-  const parent =
-    (saveHead?.current?.conflictOf ?? saveHead?.current?.id) === gameId && saveHead
-      ? saveHead.current
-      : null;
+  const resumed = saveHead?.current;
+  const ownsActiveSlot = () => {
+    const active = readValidated(activeKey(user), isValidGameData, null);
+    return (
+      !active ||
+      (active.id === (resumed?.id ?? gameId) && active.revision === resumed?.revision)
+    );
+  };
+  const parent = (resumed?.conflictOf ?? resumed?.id) === gameId ? resumed : null;
   const previousRevision = parent?.revision;
   const ancestors =
     user && previousRevision
@@ -92,6 +97,7 @@ export const persistGameHelper = async (options: {
     const synced = lastSynced(user, gameId);
     if (
       parent?.conflictOf ||
+      (!stored && previousRevision && hasImportedCopy(user, gameId)) ||
       (stored && stored.revision !== previousRevision) ||
       (synced && !ancestors.includes(synced))
     ) {
@@ -116,8 +122,10 @@ export const persistGameHelper = async (options: {
     if (saveHead) saveHead.current = snapshot;
   }
   const savedLocally = writeValidated(gameKey(user, gameId), snapshot);
-  if (!completed) saveGameState(snapshot);
-  else if (savedLocally) clearGameState();
+  if (!user || ownsActiveSlot()) {
+    if (!completed) saveGameState(snapshot);
+    else if (savedLocally) clearGameState();
+  }
   window.dispatchEvent(
     new CustomEvent('runcount:local-save', { detail: { savedLocally, owner: user?.id } }),
   );
@@ -136,7 +144,7 @@ export const persistGameHelper = async (options: {
 
   try {
     await saveSnapshot(backend, user, snapshot);
-    if (completed && !savedLocally) clearGameState();
+    if (completed && !savedLocally && ownsActiveSlot()) clearGameState();
   } catch (err) {
     // SaveStatus already shows pending uploads and offers a manual retry.
     if (savedLocally && !(err instanceof GameConflictError)) return;

@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { deviceGames, retryPending } from '../backend/gameWrites';
-import { createMockPlayer } from '../testing/factories';
+import { createMockGameData, createMockPlayer } from '../testing/factories';
+import { activeKey } from '../utils/gameStorage';
+import { writeValidated } from '../utils/storage';
 
 import { persistGameHelper } from './useGameSave';
 
@@ -72,6 +74,63 @@ describe('persistGameHelper', () => {
     expect(deviceGames(user).find((g) => g.conflictOf === gameId)?.players[0].score).toBe(
       7,
     );
+  });
+  it('leaves another tab’s active match intact through scoring and completion', async () => {
+    const user = { id: 'player' };
+    const options = {
+      user,
+      backend,
+      gameId,
+      players,
+      actions,
+      saveGameState,
+      clearGameState,
+      saveHead: { current: null },
+      winner_id: null,
+    };
+    writeValidated(
+      activeKey(user),
+      createMockGameData({ id: 'different', owner_id: user.id }),
+    );
+    await persistGameHelper({ ...options, completed: false });
+    await persistGameHelper({ ...options, completed: true });
+    expect(saveGameSpy).toHaveBeenCalledTimes(2);
+    expect(saveGameState).not.toHaveBeenCalled();
+    expect(clearGameState).not.toHaveBeenCalled();
+  });
+  it('replays the uncertain turn then collapses offline turns after restart', async () => {
+    const user = { id: 'offline' };
+    const options = {
+      user,
+      backend,
+      gameId,
+      players,
+      actions,
+      saveGameState,
+      clearGameState,
+      saveHead: { current: null },
+      winner_id: null,
+    };
+    await persistGameHelper({ ...options, completed: false });
+    saveGameSpy.mockRejectedValue(new Error('offline'));
+    for (const score of [1, 2, 3]) {
+      await persistGameHelper({
+        ...options,
+        players: [{ ...players[0], score }],
+        completed: score === 3,
+      });
+    }
+    const uncertain = saveGameSpy.mock.calls[1][0];
+    saveGameSpy.mockReset().mockResolvedValue(undefined);
+    await retryPending(backend, user);
+    expect(saveGameSpy.mock.calls[0][0]).toEqual(uncertain);
+    expect(saveGameSpy.mock.calls[1][0]).toMatchObject({
+      previousRevision: uncertain.revision,
+      completed: true,
+      players: [{ score: 3 }],
+    });
+    await retryPending(backend, user);
+    expect(saveGameSpy).toHaveBeenCalledTimes(2);
   });
   it('saves to localStorage and context but not backend when user is null', async () => {
     await persistGameHelper({

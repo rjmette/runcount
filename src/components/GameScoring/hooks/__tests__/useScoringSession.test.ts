@@ -78,7 +78,7 @@ describe('useScoringSession', () => {
     );
     expect(setGameId).toHaveBeenCalledWith(expect.any(String));
     expect(setGameId).not.toHaveBeenCalledWith(saved.id);
-    expect(result.current.saveHead.current).toBeNull();
+    expect(result.current.saveHead.current).toBe(saved);
   });
 
   test('restores existing game state including timing and inning', () => {
