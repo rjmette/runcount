@@ -5,7 +5,7 @@ import { Capacitor } from '@capacitor/core';
 
 import { AwsAuthProvider, useAwsAuth } from './aws-auth/AwsAuthContext';
 import { createAwsBackend } from './backend/awsBackend';
-import { saveSnapshot } from './backend/gameWrites';
+import { importDeviceGames } from './backend/gameWrites';
 import { GameRouter } from './components/GameRouter';
 import { Header } from './components/Header';
 import { NativeToolbar, NativeOptionsContext } from './components/NativeToolbar';
@@ -19,7 +19,7 @@ import { useAppNavigation } from './hooks/useAppNavigation';
 import { useFullscreen } from './hooks/useFullscreen';
 import { useGameSettings } from './hooks/useGameSettings';
 import { useTheme } from './hooks/useTheme';
-import { storageScope, importCandidates, copyDeviceGames } from './utils/gameStorage';
+import { storageScope, importCandidates } from './utils/gameStorage';
 
 import type { GameBackend } from './backend/types';
 import type { AppUser } from './types/auth';
@@ -286,8 +286,7 @@ const AppContent: FC<AppContentProps> = ({
     )
       return;
     try {
-      const copies = copyDeviceGames(user);
-      if (user) for (const game of copies) await saveSnapshot(backend, user, game);
+      await importDeviceGames(backend, user);
       window.location.reload();
     } catch {
       setAvailable(importCandidates(user).length);

@@ -1,7 +1,7 @@
 import { v4 as uuid } from 'uuid';
 
 import { GameConflictError } from '../lib/awsApiClient';
-import { gameKey, storageScope, deviceKeys } from '../utils/gameStorage';
+import { gameKey, storageScope, deviceKeys, copyDeviceGames } from '../utils/gameStorage';
 import { isValidGameData } from '../utils/gameValidation';
 import {
   safeGet,
@@ -135,4 +135,19 @@ export function retryPending(backend: GameBackend, user: AppUser) {
     (game) => isPending(user, game) && !tails.has(keyFor(user, game.id)),
   );
   return Promise.allSettled(queued.map((game) => saveSnapshot(backend, user, game)));
+}
+
+export async function importDeviceGames(backend: GameBackend, user: AppUser | null) {
+  const remote = user ? await backend.listGames(user) : [];
+  const copies = copyDeviceGames(user, remote);
+  if (!user) return;
+  for (const { copy, reuse } of copies) {
+    if (reuse && copy.revision && !safeSet(keyFor(user, copy.id), copy.revision))
+      throw new Error('Unable to record sync status');
+  }
+  await Promise.all(
+    copies
+      .filter(({ reuse }) => !reuse)
+      .map(({ copy }) => saveSnapshot(backend, user, copy)),
+  );
 }

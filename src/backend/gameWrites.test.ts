@@ -1,8 +1,16 @@
 import { createMockGameData } from '../testing/factories';
-import { gameKey } from '../utils/gameStorage';
-import { writeValidated } from '../utils/storage';
+import { activeKey, importCandidates, gameKey } from '../utils/gameStorage';
+import { isValidGameData } from '../utils/gameValidation';
+import { readValidated, writeValidated } from '../utils/storage';
 
-import { saveSnapshot, deleteSnapshot, lastSynced, retryPending } from './gameWrites';
+import {
+  importDeviceGames,
+  syncStatus,
+  saveSnapshot,
+  deleteSnapshot,
+  lastSynced,
+  retryPending,
+} from './gameWrites';
 
 import type { GameBackend } from './types';
 const user = { id: 'one' };
@@ -83,4 +91,57 @@ it('never borrows an unrelated acknowledged revision', async () => {
   ).rejects.toThrow('changed');
   expect(saveGame).toHaveBeenCalledTimes(1);
   expect(lastSynced(user, game.id)).toBe('final');
+});
+
+describe('recovering guest games into an account', () => {
+  const source = createMockGameData({ revision: 'guest', previousRevision: 'foreign' });
+  beforeEach(() => writeValidated(activeKey(null), source));
+  it.each([undefined, 'cloud'])(
+    'reuses identical content with revision %s',
+    async (revision) => {
+      const backend = {
+        listGames: vi
+          .fn()
+          .mockResolvedValue([{ ...source, owner_id: user.id, revision, endTime: null }]),
+        saveGame: vi.fn(),
+      } as unknown as GameBackend;
+      await importDeviceGames(backend, user);
+      expect(backend.saveGame).not.toHaveBeenCalled();
+      expect(readValidated(activeKey(user), isValidGameData, null)?.id).toBe(source.id);
+      expect(lastSynced(user, source.id)).toBe(revision ?? null);
+      expect(syncStatus(user).count).toBe(0);
+    },
+  );
+  it('forks divergent legacy rows once and retries under the new ID', async () => {
+    const saveGame = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(undefined);
+    const backend = {
+      listGames: vi
+        .fn()
+        .mockResolvedValue([{ ...source, revision: undefined, completed: true }]),
+      saveGame,
+    } as unknown as GameBackend;
+    await expect(importDeviceGames(backend, user)).rejects.toThrow('offline');
+    const active = readValidated(activeKey(user), isValidGameData, null)!;
+    expect(active.id).not.toBe(source.id);
+    expect(active.revision).not.toBe(source.revision);
+    expect(active.previousRevision).toBeUndefined();
+    expect(readValidated(gameKey(user, active.id), isValidGameData, null)).toEqual(
+      active,
+    );
+    expect(readValidated(activeKey(null), isValidGameData, null)).toEqual(source);
+    expect(importCandidates(user)).toHaveLength(0);
+    await retryPending(backend, user);
+    expect(saveGame.mock.calls.map(([game]) => game.id)).toEqual([active.id, active.id]);
+    expect(syncStatus(user).count).toBe(0);
+  });
+  it('does not assume a missing cloud row when lookup fails', async () => {
+    const backend = {
+      listGames: vi.fn().mockRejectedValue(new Error('offline')),
+    } as unknown as GameBackend;
+    await expect(importDeviceGames(backend, user)).rejects.toThrow('offline');
+    expect(importCandidates(user)).toHaveLength(1);
+  });
 });
