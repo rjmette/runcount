@@ -157,3 +157,32 @@ Tests run automatically in CI with:
 - Video recording on failure
 - Screenshots on failure
 - Trace on first retry
+
+### Touch scoring in CI
+
+The pull request workflow runs `scoring-layout.spec.ts` with the rest of the Chromium suite.
+Run it alone with `npx playwright test scoring-layout.spec.ts`. The Playwright server
+uses mock authentication. Each test starts a guest game in an isolated browser context.
+
+- Rotate 375 × 667 and 390 × 844 phones and a 768 × 1024 tablet during scoring.
+  Check the shooter, both scores and all four primary actions before tapping, since
+  Playwright can scroll a covered or offscreen button into view. Check synthetic
+  notch and home indicator insets separately.
+- On phone and tablet, reload an unresolved illegal break, then accept the table
+  or require a re-break. Rotate and reload again. Verify the shooter, penalty,
+  balls, inning and re-break cue. The fixed clock should show 1:37 for the match
+  and 0:37 for the turn. Miss, check the new turn, undo, reload and finish the game.
+
+### Physical device checks for [#146](https://github.com/rjmette/runcount/issues/146)
+
+Chromium emulates viewport sizes and touch input. Use an installed TestFlight build
+to verify native behavior. Record the device, OS, app version and build with the results.
+
+1. On an iPhone and iPad, rotate during scoring and with the ball picker open.
+   Verify the native toolbar, notch and home indicator leave controls reachable.
+   Tap Miss, Safety, Foul and Rack and confirm each registers once.
+2. Background the app during a turn. Return and verify both clocks include elapsed
+   time. Force quit and reopen before and after a break decision. Only an unresolved
+   choice should prompt. Check the shooter and penalty, take a shot and undo it.
+3. Score a real match through Game Summary. Compare the result and layout with
+   the current web app and confirm the completed match appears once in History.
