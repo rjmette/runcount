@@ -6,6 +6,7 @@ import {
   storageScope,
   deviceKeys,
   forkRejectedImport,
+  forkPendingGame,
   copyDeviceGames,
 } from '../utils/gameStorage';
 import { isValidGameData } from '../utils/gameValidation';
@@ -161,7 +162,31 @@ export function retryPending(backend: GameBackend, user: AppUser) {
   const queued = deviceGames(user).filter(
     (game) => isPending(user, game) && !tails.has(keyFor(user, game.id)),
   );
-  return Promise.allSettled(queued.map((game) => saveSnapshot(backend, user, game)));
+  return Promise.allSettled(
+    queued.map(async (game) => {
+      try {
+        await saveSnapshot(backend, user, game);
+      } catch (error) {
+        // Pre-upgrade saves have neither a parent nor an ancestor list. Try
+        // exact replay/create first, but never infer a parent from a receipt
+        // or a different interrupted request (either may be another tab's).
+        const key = keyFor(user, game.id);
+        if (
+          !(error instanceof GameConflictError) ||
+          game.ancestors !== undefined ||
+          game.previousRevision !== undefined ||
+          game.conflictOf ||
+          tails.has(key) ||
+          !isPending(user, game)
+        )
+          throw error;
+        const copy = forkPendingGame(user, game);
+        if (!copy) throw error;
+        conflicts.delete(key);
+        await saveSnapshot(backend, user, copy);
+      }
+    }),
+  );
 }
 
 export async function importDeviceGames(backend: GameBackend, user: AppUser | null) {
