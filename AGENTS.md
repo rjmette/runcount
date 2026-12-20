@@ -30,6 +30,7 @@
 
 ## Testing Guidelines
 
+- Before starting any paid AWS Device Farm testing, give the user an estimated total cost for the proposed runs and wait for their explicit approval. Get a new estimate and approval before any paid reruns outside the approved scope.
 - Write Vitest specs under `src/__tests__` or beside the component (`Component.test.tsx`).
 - Prefer Testing Library queries (`screen.getByRole`) over DOM selectors, and mirror user flows.
 - Maintain coverage for scoring logic, fouls, timers, and AWS persistence; add regression tests for issue fixes.
