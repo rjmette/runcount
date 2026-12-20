@@ -50,13 +50,13 @@ export const BallsOnTableModal: React.FC<BallsOnTableModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"
+      className="rc-scoring-overlay fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="balls-on-table-title"
       data-testid="balls-on-table-modal"
     >
-      <div className="w-full max-w-md rounded-xl bg-white p-4 shadow-2xl dark:bg-gray-800 dark:text-white sm:p-5">
+      <div className="rc-ball-panel w-full max-w-md rounded-xl bg-white p-4 shadow-2xl dark:bg-gray-800 dark:text-white sm:p-5">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h3 id="balls-on-table-title" className="text-2xl font-black">
@@ -76,7 +76,7 @@ export const BallsOnTableModal: React.FC<BallsOnTableModalProps> = ({
         </div>
 
         <div
-          className="grid grid-cols-4 gap-3 rounded-2xl bg-emerald-950 p-3 shadow-inner shadow-black/30 dark:bg-emerald-950"
+          className="rc-ball-grid grid grid-cols-4 gap-3 rounded-2xl bg-emerald-950 p-3 shadow-inner shadow-black/30 dark:bg-emerald-950"
           data-testid="bot-grid"
         >
           {availableValues.map((num) => (
@@ -94,7 +94,7 @@ export const BallsOnTableModal: React.FC<BallsOnTableModalProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="mt-4 w-full rounded-lg border border-gray-300 py-4 text-lg font-black text-gray-700 transition-colors hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:ring-gray-900"
+          className="rc-ball-cancel mt-4 w-full rounded-lg border border-gray-300 py-4 text-lg font-black text-gray-700 transition-colors hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:ring-gray-900"
         >
           Cancel
         </button>
