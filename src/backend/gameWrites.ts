@@ -2,6 +2,7 @@ import { v4 as uuid } from 'uuid';
 
 import { GameConflictError } from '../lib/awsApiClient';
 import {
+  activeKey,
   gameKey,
   storageScope,
   deviceKeys,
@@ -27,9 +28,24 @@ const notify = () => window.dispatchEvent(new Event(syncEvent));
 const conflicts = new Set<string>();
 const tails = new Map<string, Promise<void>>();
 const keyFor = (user: AppUser, id: string) => storageScope(user) + 'revision:' + id;
-export const supersededRevision = (user: AppUser, id: string) =>
-  safeGet(keyFor(user, id) + ':superseded');
 export const lastSynced = (user: AppUser, id: string) => safeGet(keyFor(user, id));
+
+// A quota failure can prevent even a small marker from being created.
+// In that case require the active match to be acknowledged and to name
+// this precise cached revision as an ancestor.
+export function isSuperseded(user: AppUser, game: GameData) {
+  if (!game.revision) return false;
+  if (safeGet(keyFor(user, game.id) + ':superseded') === game.revision) return true;
+  const active = readValidated(activeKey(user), isValidGameData, null);
+  return (
+    active?.id === game.id &&
+    active.owner_id === user.id &&
+    !!active.revision &&
+    active.revision === lastSynced(user, game.id) &&
+    Array.isArray(active.ancestors) &&
+    active.ancestors.includes(game.revision)
+  );
+}
 
 function serialize(key: string, task: () => Promise<void>) {
   const previous = tails.get(key) ?? Promise.resolve();
@@ -49,6 +65,10 @@ export type WriteSession = {
   receipt?: { stored: string | null; revision: string };
   interrupted?: GameData;
 };
+
+// A reconnect can retry outside the scoring hook. Share a memory-only
+// request only with the exact account, match and pending revision.
+const retrySessions = new Map<string, { revision: string; session: WriteSession }>();
 
 export async function saveSnapshot(
   backend: GameBackend,
@@ -103,8 +123,8 @@ export async function saveSnapshot(
     };
     // Preserve the exact request across an ambiguous timeout. A duplicate revision
     // is acknowledged by the API without updating the row a second time.
-    const interrupted =
-      readValidated(key + ':sending', isValidGameData, null) ?? session?.interrupted;
+    const durable = readValidated(key + ':sending', isValidGameData, null);
+    const interrupted = durable ?? session?.interrupted;
     const { ancestors, ...payload } = snapshot;
     const lineage =
       ancestors ?? (payload.previousRevision ? [payload.previousRevision] : []);
@@ -117,6 +137,10 @@ export async function saveSnapshot(
         !lineage.includes(interrupted.revision)
       )
         throw conflict();
+      // Storage may recover before the network. Journal the original
+      // conditional request before trying it again, even while offline.
+      if (!durable && session && writeValidated(key + ':sending', interrupted))
+        session.interrupted = undefined;
       if ((await send(interrupted)) === false) return;
       if (interrupted.revision === payload.revision) return;
     }
@@ -134,8 +158,17 @@ export async function saveSnapshot(
     .then(
       () => {
         conflicts.delete(key);
+        retrySessions.delete(key);
       },
       (error: unknown) => {
+        if (
+          session?.interrupted &&
+          snapshot.revision &&
+          readValidated(gameKey(user, snapshot.id), isValidGameData, null)?.revision ===
+            snapshot.revision
+        )
+          retrySessions.set(key, { revision: snapshot.revision, session });
+        else if (retrySessions.get(key)?.session === session) retrySessions.delete(key);
         if (error instanceof GameConflictError) conflicts.add(key);
         throw error;
       },
@@ -153,6 +186,7 @@ export function deleteSnapshot(backend: GameBackend, user: AppUser, id: string) 
     safeRemove(key);
     safeRemove(gameKey(user, id));
     conflicts.delete(key);
+    retrySessions.delete(key);
     notify();
   });
 }
@@ -182,7 +216,7 @@ export const isPending = (user: AppUser, game: GameData) =>
   Boolean(
     game.revision &&
     game.revision !== lastSynced(user, game.id) &&
-    game.revision !== supersededRevision(user, game.id),
+    !isSuperseded(user, game),
   );
 export function syncStatus(user: AppUser) {
   const pending = deviceGames(user).filter((game) => isPending(user, game));
@@ -200,7 +234,13 @@ export function retryPending(backend: GameBackend, user: AppUser) {
   return Promise.allSettled(
     queued.map(async (game) => {
       try {
-        await saveSnapshot(backend, user, game);
+        const retry = retrySessions.get(keyFor(user, game.id));
+        await saveSnapshot(
+          backend,
+          user,
+          game,
+          retry && retry.revision === game.revision ? retry.session : undefined,
+        );
       } catch (error) {
         // Pre-upgrade saves have neither a parent nor an ancestor list. Try
         // exact replay/create first, but never infer a parent from a receipt

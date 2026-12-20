@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { deviceGames, retryPending } from '../backend/gameWrites';
+import { deviceGames, retryPending, syncStatus } from '../backend/gameWrites';
+import { GameConflictError } from '../lib/awsApiClient';
 import { createMockGameData, createMockPlayer } from '../testing/factories';
 import { activeKey, gameKey, storageScope } from '../utils/gameStorage';
 import { writeValidated } from '../utils/storage';
@@ -314,6 +315,83 @@ describe('scoring with full device storage', () => {
       await save(3);
       expect(saveHead.current?.conflictOf).toBe(gameId);
       expect(saveGame).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each(['all', 'history only'])(
+    'replays an accepted timeout on reconnect when storage recovers first (%s)',
+    async (recovered) => {
+      const { save, saveGame, fail } = setup();
+      let cloud: string | undefined;
+      let online = true;
+      saveGame.mockImplementation(async (game: GameData) => {
+        if (!online) throw new Error('offline');
+        if (game.revision === cloud) return;
+        if (game.previousRevision !== cloud) throw new GameConflictError('changed');
+        cloud = game.revision;
+        if (game.players[0].score === 2) {
+          online = false;
+          throw new Error('response lost');
+        }
+      });
+      await save(1);
+      fail(() => true);
+      await save(2);
+      vi.restoreAllMocks();
+      if (recovered === 'history only') fail((key) => key.endsWith(':sending'));
+      await save(3);
+      vi.restoreAllMocks();
+      const uncertain = saveGame.mock.calls[1][0];
+      if (recovered === 'all')
+        expect(
+          JSON.parse(localStorage.getItem(receipt + ':sending') ?? 'null')?.data,
+        ).toEqual(uncertain);
+      online = true;
+      const backend = { saveGame } as unknown as GameBackend;
+      await retryPending(backend, user);
+      expect(cloud).toBe(deviceGames(user)[0].revision);
+      expect(syncStatus(user).count).toBe(0);
+      expect(await retryPending(backend, user)).toEqual([]);
+      expect(saveGame.mock.calls[3][0]).toEqual(uncertain);
+      expect(saveGame.mock.calls[4][0].previousRevision).toBe(uncertain.revision);
+      await save(4);
+      expect(saveGame).toHaveBeenCalledTimes(6);
+      expect(saveGame.mock.calls[5][0].previousRevision).toBe(
+        saveGame.mock.calls[4][0].revision,
+      );
+    },
+  );
+
+  it.each([false, true])(
+    'resumes without a superseded marker and protects competing history (%s)',
+    async (competing) => {
+      const { save, saveGame, saveHead, fail } = setup();
+      await save(1);
+      fail(
+        (key) =>
+          key === history || key.endsWith(':superseded') || key.endsWith(':sending'),
+      );
+      await save(2);
+      await save(3);
+      vi.restoreAllMocks();
+      saveHead.current = JSON.parse(localStorage.getItem(activeKey(user))!).data;
+      if (competing) writeValidated(history, { ...saveHead.current, revision: 'other' });
+      expect(syncStatus(user).count).toBe(competing ? 1 : 0);
+      if (!competing)
+        expect(await retryPending({ saveGame } as unknown as GameBackend, user)).toEqual(
+          [],
+        );
+      await save(4);
+      if (competing) {
+        expect(saveHead.current?.conflictOf).toBe(gameId);
+        expect(saveGame).toHaveBeenCalledTimes(3);
+      } else {
+        expect(saveHead.current?.conflictOf).toBeUndefined();
+        expect(saveGame).toHaveBeenCalledTimes(4);
+        expect(saveGame.mock.calls[3][0].previousRevision).toBe(
+          saveGame.mock.calls[2][0].revision,
+        );
+      }
     },
   );
 

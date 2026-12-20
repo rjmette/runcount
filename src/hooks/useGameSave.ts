@@ -5,7 +5,7 @@ import { v4 as uuid } from 'uuid';
 import {
   lastSynced,
   saveSnapshot,
-  supersededRevision,
+  isSuperseded,
   type WriteSession,
 } from '../backend/gameWrites';
 import { GameConflictError } from '../lib/awsApiClient';
@@ -129,7 +129,7 @@ export const persistGameHelper = async (options: {
       synced &&
       synced === previousRevision &&
       stored?.revision &&
-      stored.revision === supersededRevision(user, gameId)
+      isSuperseded(user, stored)
     )
       historyRevision = stored.revision;
     if (
@@ -170,7 +170,13 @@ export const persistGameHelper = async (options: {
   }
   if (!user || ownsActiveSlot()) {
     if (!completed) {
-      saveGameState(snapshot);
+      // Keep the last durable history revision in the active slot even
+      // after acknowledgements trim the ordinary offline ancestry.
+      saveGameState(
+        !savedLocally && user && historyRevision && !ancestors.includes(historyRevision)
+          ? { ...snapshot, ancestors: [...ancestors, historyRevision] }
+          : snapshot,
+      );
       const saved = saveHead && sessions.get(saveHead);
       if (
         user &&
