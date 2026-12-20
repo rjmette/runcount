@@ -71,7 +71,7 @@ describe('BallsOnTableModal', () => {
     expect(onSubmit).toHaveBeenCalledWith(3);
   });
 
-  it('always uses 4-column grid layout', () => {
+  it('uses four columns by default regardless of the ball count', () => {
     const { rerender } = render(
       <BallsOnTableModal {...baseProps} currentBallsOnTable={2} action="miss" />,
     );

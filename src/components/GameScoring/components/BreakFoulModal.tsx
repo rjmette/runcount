@@ -22,7 +22,7 @@ export const BreakFoulModal: React.FC<BreakFoulModalProps> = ({
   if (!show) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+    <div className="rc-scoring-overlay fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg max-w-md w-full p-6">
         <div className="text-center mb-6">
           <h3 className="text-xl font-bold text-gray-900 dark:text-white">

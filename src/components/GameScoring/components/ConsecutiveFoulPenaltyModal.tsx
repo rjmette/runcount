@@ -16,7 +16,7 @@ export const ConsecutiveFoulPenaltyModal: React.FC<ConsecutiveFoulPenaltyModalPr
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div className="rc-scoring-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-xl max-w-lg w-full dark:text-white">
         <h3 className="text-2xl font-bold mb-2 text-center">Confirm Foul Penalty</h3>
         <p className="text-center text-gray-600 dark:text-gray-300 mb-6">

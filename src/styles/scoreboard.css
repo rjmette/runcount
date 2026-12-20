@@ -905,3 +905,189 @@ html.dark .rc-card .rc-score.negative {
     font-size: 13px;
   }
 }
+
+/* Short landscape viewports: keep scores, table state and actions together. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .rcs-app[data-scoring] {
+    --score-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --score-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+    --score-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+    --score-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  }
+  .rcs-app[data-scoring]:not([data-native]) {
+    padding: var(--score-top) var(--score-right) 0 var(--score-left);
+  }
+  [data-scoring] .rc-topbar {
+    padding: 4px 14px;
+  }
+  [data-scoring] .rc-brand {
+    font-size: 18px;
+  }
+  [data-scoring] .rc-signin {
+    padding: 6px 12px;
+    font-size: 14px;
+  }
+  .rcs-app[data-scoring] main {
+    max-width: 1040px;
+    padding: 4px 12px calc(8px + var(--score-bottom));
+  }
+  .rcs-app[data-scoring] main .rc-scope {
+    padding-bottom: 0;
+    gap: 8px;
+  }
+  .rc-players {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .rc-card {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    padding: 6px 12px 10px;
+    gap: 6px 12px;
+  }
+  .rc-card-top,
+  .rc-progress {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .rc-card-top {
+    gap: 8px;
+    min-height: 32px;
+  }
+  .rc-name {
+    font-size: 18px;
+    gap: 6px;
+  }
+  .rc-attable,
+  .rc-chip {
+    font-size: 10px;
+    padding: 3px 7px;
+  }
+  .rc-break-btn {
+    margin-left: auto;
+    padding: 7px 14px;
+    font-size: 12px;
+  }
+  .rc-score-block {
+    gap: 6px;
+  }
+  .rc-score {
+    font-size: clamp(36px, 12vh, 56px);
+  }
+  .rc-of {
+    font-size: 12px;
+  }
+  .rc-statstrip {
+    grid-area: 2 / 2;
+    margin: 0;
+  }
+  .rc-statstrip .si {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    padding: 0 2px;
+  }
+  .rc-statstrip .si i {
+    font-size: 11px;
+  }
+  .rc-statstrip .si b {
+    font-size: 14px;
+  }
+  .rc-meta-cell,
+  .rc-meta-value {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .rc-meta-cell {
+    padding: 6px 2px;
+  }
+  .rc-meta-label {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+  .rc-meta-value {
+    margin: 0;
+    min-height: 0;
+    font-size: 16px;
+  }
+  .rc-meta-value .big {
+    font-size: 18px;
+  }
+  .rc-meta-value .game-main {
+    font-size: 15px;
+  }
+  .rc-meta-value .game-sub {
+    font-size: 13px;
+  }
+  .rc-meta-ic svg {
+    width: 16px;
+    height: 16px;
+  }
+  .rc-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 7px;
+  }
+  .rc-actions,
+  .rc-actions-row {
+    gap: 8px;
+  }
+  .rc-turn-end,
+  .rc-act {
+    padding: 8px 4px;
+    min-height: clamp(48px, 14vh, 64px);
+    font-size: 18px;
+  }
+  /* Put the utility bar back in flow so it cannot cover scoring buttons. */
+  .rcs-app[data-scoring] .rc-scope .rc-toolbar {
+    position: static;
+    padding: 0;
+    gap: 8px;
+    justify-content: center;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .rcs-app[data-scoring] .rc-toolbar .rc-pill {
+    flex-direction: row;
+    justify-content: center;
+    min-height: 44px;
+    padding: 5px 10px;
+    font-size: 14px;
+  }
+  .rc-timer {
+    order: 0;
+    flex-basis: auto;
+    padding: 6px 10px;
+    margin: 0;
+  }
+  .rc-timer .mono {
+    font-size: 15px;
+  }
+  .rc-scoring-overlay {
+    padding: max(8px, var(--score-top)) max(8px, var(--score-right))
+      max(8px, var(--score-bottom)) max(8px, var(--score-left));
+    align-items: center;
+  }
+  .rc-scoring-overlay > div {
+    max-height: 100%;
+    overflow-y: auto;
+  }
+  .rc-ball-panel {
+    max-width: 36rem;
+    padding: 12px;
+  }
+  .rc-ball-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .rc-ball-grid button {
+    font-size: 26px;
+  }
+  .rc-ball-cancel {
+    display: none;
+  }
+}

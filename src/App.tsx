@@ -328,6 +328,7 @@ const AppContent: FC<AppContentProps> = ({
     <div
       className="rcs-app min-h-screen flex flex-col dark:text-gray-100"
       data-native={native || undefined}
+      data-scoring={scoring || undefined}
     >
       {native ? (
         <NativeToolbar
