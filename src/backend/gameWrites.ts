@@ -27,6 +27,8 @@ const notify = () => window.dispatchEvent(new Event(syncEvent));
 const conflicts = new Set<string>();
 const tails = new Map<string, Promise<void>>();
 const keyFor = (user: AppUser, id: string) => storageScope(user) + 'revision:' + id;
+export const supersededRevision = (user: AppUser, id: string) =>
+  safeGet(keyFor(user, id) + ':superseded');
 export const lastSynced = (user: AppUser, id: string) => safeGet(keyFor(user, id));
 
 function serialize(key: string, task: () => Promise<void>) {
@@ -41,13 +43,30 @@ function serialize(key: string, task: () => Promise<void>) {
   return next;
 }
 
-export async function saveSnapshot(backend: GameBackend, user: AppUser, game: GameData) {
+// When storage is full, keep the exact request and receipt for the lifetime
+// of this scoring session. Never mask a receipt changed by another tab.
+export type WriteSession = {
+  receipt?: { stored: string | null; revision: string };
+  interrupted?: GameData;
+};
+
+export async function saveSnapshot(
+  backend: GameBackend,
+  user: AppUser,
+  game: GameData,
+  session?: WriteSession,
+  unsavedHistoryBase?: string,
+) {
   const key = keyFor(user, game.id);
   // Player objects can be mutated by the next turn before this request runs.
   const snapshot = JSON.parse(
     JSON.stringify({ ...game, revision: game.revision ?? uuid() }),
   ) as GameData;
   const request = serialize(key, async () => {
+    const acknowledgedRevision = () => {
+      const stored = safeGet(key);
+      return session?.receipt?.stored === stored ? session.receipt.revision : stored;
+    };
     const send = async (payload: GameData) => {
       const before = safeGet(key);
       try {
@@ -65,8 +84,17 @@ export async function saveSnapshot(backend: GameBackend, user: AppUser, game: Ga
       }
       // Another tab may have replayed this write and advanced while we waited.
       if (safeGet(key) !== before) return;
-      if (!safeSet(key, payload.revision!))
-        throw new Error('Unable to record sync status');
+      if (session) session.interrupted = undefined;
+      if (!safeSet(key, payload.revision!)) {
+        if (!session) throw new Error('Unable to record sync status');
+        session.receipt = { stored: before, revision: payload.revision! };
+      } else {
+        if (session) session.receipt = undefined;
+        // A smaller receipt can fit even when the updated game cannot.
+        // Keep the old cache for offline reads without queuing it as an edit.
+        if (unsavedHistoryBase && payload.revision === snapshot.revision)
+          safeSet(key + ':superseded', unsavedHistoryBase);
+      }
       if (
         readValidated(key + ':sending', isValidGameData, null)?.revision ===
         payload.revision
@@ -75,14 +103,15 @@ export async function saveSnapshot(backend: GameBackend, user: AppUser, game: Ga
     };
     // Preserve the exact request across an ambiguous timeout. A duplicate revision
     // is acknowledged by the API without updating the row a second time.
-    const interrupted = readValidated(key + ':sending', isValidGameData, null);
+    const interrupted =
+      readValidated(key + ':sending', isValidGameData, null) ?? session?.interrupted;
     const { ancestors, ...payload } = snapshot;
     const lineage =
       ancestors ?? (payload.previousRevision ? [payload.previousRevision] : []);
     const conflict = () =>
       new GameConflictError('This match changed elsewhere. Review your local copy.');
-    if (payload.revision === safeGet(key)) return;
-    if (interrupted?.revision && interrupted.revision !== safeGet(key)) {
+    if (payload.revision === acknowledgedRevision()) return;
+    if (interrupted?.revision && interrupted.revision !== acknowledgedRevision()) {
       if (
         interrupted.revision !== payload.revision &&
         !lineage.includes(interrupted.revision)
@@ -91,12 +120,13 @@ export async function saveSnapshot(backend: GameBackend, user: AppUser, game: Ga
       if ((await send(interrupted)) === false) return;
       if (interrupted.revision === payload.revision) return;
     }
-    const acknowledged = safeGet(key);
+    const acknowledged = acknowledgedRevision();
     if (acknowledged === payload.revision) return;
     if (acknowledged && !lineage.includes(acknowledged)) throw conflict();
     // Only collapse offline turns onto a known ancestor of this scoring session.
     if (acknowledged) payload.previousRevision = acknowledged;
-    writeValidated(key + ':sending', payload);
+    if (!writeValidated(key + ':sending', payload) && session)
+      session.interrupted = payload;
     await send(payload);
   });
   notify();
@@ -119,6 +149,7 @@ export function deleteSnapshot(backend: GameBackend, user: AppUser, id: string) 
     const local = readValidated(gameKey(user, id), isValidGameData, null);
     if (!local?.conflictOf) await backend.deleteGame(id);
     safeRemove(key + ':sending');
+    safeRemove(key + ':superseded');
     safeRemove(key);
     safeRemove(gameKey(user, id));
     conflicts.delete(key);
@@ -148,7 +179,11 @@ export function deviceGames(user: AppUser) {
 }
 
 export const isPending = (user: AppUser, game: GameData) =>
-  Boolean(game.revision && game.revision !== lastSynced(user, game.id));
+  Boolean(
+    game.revision &&
+    game.revision !== lastSynced(user, game.id) &&
+    game.revision !== supersededRevision(user, game.id),
+  );
 export function syncStatus(user: AppUser) {
   const pending = deviceGames(user).filter((game) => isPending(user, game));
   return {

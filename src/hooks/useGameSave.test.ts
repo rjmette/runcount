@@ -2,11 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { deviceGames, retryPending } from '../backend/gameWrites';
 import { createMockGameData, createMockPlayer } from '../testing/factories';
-import { activeKey } from '../utils/gameStorage';
+import { activeKey, gameKey, storageScope } from '../utils/gameStorage';
 import { writeValidated } from '../utils/storage';
 
 import { persistGameHelper } from './useGameSave';
 
+import type { GameBackend } from '../backend/types';
 import type { GameData } from '../types/game';
 
 describe('persistGameHelper', () => {
@@ -217,5 +218,114 @@ describe('persistGameHelper', () => {
     expect(saveGameState).not.toHaveBeenCalled();
     expect(window.localStorage.setItem).toHaveBeenCalled();
     expect(saveGameSpy).toHaveBeenCalled();
+  });
+});
+
+describe('scoring with full device storage', () => {
+  const user = { id: 'quota' };
+  const gameId = 'quota-game';
+  const history = gameKey(user, gameId);
+  const receipt = storageScope(user) + 'revision:' + gameId;
+  afterEach(() => vi.restoreAllMocks());
+
+  function setup() {
+    localStorage.clear();
+    const saveHead = { current: null as GameData | null };
+    const saveGame = vi.fn().mockResolvedValue(undefined);
+    const save = (score: number) =>
+      persistGameHelper({
+        user,
+        gameId,
+        saveHead,
+        backend: { saveGame } as unknown as GameBackend,
+        players: [createMockPlayer({ score })],
+        actions: [],
+        completed: false,
+        winner_id: null,
+        saveGameState: (game) => writeValidated(activeKey(user), game),
+        clearGameState: vi.fn(),
+      });
+    const original = localStorage.setItem.bind(localStorage);
+    const fail = (blocked: (key: string) => boolean) => {
+      vi.spyOn(localStorage, 'setItem').mockImplementation(function (
+        this: Storage,
+        key,
+        value,
+      ) {
+        if (blocked(key)) throw new DOMException('full', 'QuotaExceededError');
+        original(key, value);
+      });
+    };
+    return { save, saveHead, saveGame, fail };
+  }
+
+  it.each(['history', 'all'])(
+    'chains rapid conditional saves when %s writes fail and resumes persistence',
+    async (mode) => {
+      const { save, saveGame, fail } = setup();
+      await save(1);
+      fail((key) => mode === 'all' || key === history);
+      await Promise.all([save(2), save(3)]);
+      expect(deviceGames(user)[0].players[0].score).toBe(1);
+      vi.restoreAllMocks();
+      await save(4);
+      const writes = saveGame.mock.calls.map(([game]) => game);
+      expect(writes.map((game) => game.players[0].score)).toEqual([1, 2, 3, 4]);
+      expect(writes.slice(1).map((game) => game.previousRevision)).toEqual(
+        writes.slice(0, -1).map((game) => game.revision),
+      );
+      expect(deviceGames(user)).toHaveLength(1);
+      expect(deviceGames(user)[0].revision).toBe(writes[3].revision);
+      expect(JSON.parse(localStorage.getItem(activeKey(user))!).data.revision).toBe(
+        writes[3].revision,
+      );
+      await retryPending({ saveGame } as unknown as GameBackend, user);
+      expect(saveGame).toHaveBeenCalledTimes(4);
+    },
+  );
+
+  it('does not retry superseded history or reject the active revision on resume', async () => {
+    const { save, saveHead, saveGame, fail } = setup();
+    await save(1);
+    fail((key) => key === history);
+    await save(2);
+    vi.restoreAllMocks();
+    const backend = { saveGame } as unknown as GameBackend;
+    expect(await retryPending(backend, user)).toEqual([]);
+    saveHead.current = JSON.parse(localStorage.getItem(activeKey(user))!).data;
+    await save(3);
+    expect(saveGame).toHaveBeenCalledTimes(3);
+    expect(saveGame.mock.calls[2][0].previousRevision).toBe(
+      saveGame.mock.calls[1][0].revision,
+    );
+  });
+
+  it.each(['history', 'receipt'])(
+    'still isolates a competing %s after quota failure',
+    async (source) => {
+      const { save, saveGame, saveHead, fail } = setup();
+      await save(1);
+      fail(() => true);
+      await save(2);
+      vi.restoreAllMocks();
+      if (source === 'history')
+        writeValidated(history, { ...saveHead.current, revision: 'other' });
+      else localStorage.setItem(receipt, 'other');
+      await save(3);
+      expect(saveHead.current?.conflictOf).toBe(gameId);
+      expect(saveGame).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('replays a timeout exactly when the request could only be retained in memory', async () => {
+    const { save, saveGame, fail } = setup();
+    await save(1);
+    fail(() => true);
+    saveGame.mockRejectedValueOnce(new Error('timeout'));
+    await save(2);
+    await save(3);
+    const writes = saveGame.mock.calls.map(([game]) => game);
+    expect(writes[2]).toEqual(writes[1]);
+    expect(writes[3].previousRevision).toBe(writes[1].revision);
   });
 });
