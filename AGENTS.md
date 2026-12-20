@@ -40,6 +40,8 @@
 - Run `gh issue list` from the repo root before starting work to stay aligned with priority and labels.
 - Always use the GitHub CLI (`gh`) for issue lookups and other GitHub interactions.
 - Create a fresh branch per issue (`git checkout -b feature/issue-64-turn-clock`) and keep commits scoped to that ticket.
+- Unless the user asks otherwise, review the final diff for each task, fix any findings, and rerun the relevant checks. Once the review is clear and all required checks pass on the latest commit, merge the task’s PR without waiting for user confirmation.
+- Verify the merge, close only the issues it fully resolves, and report the results. If a check fails or a required approval is missing, resolve the blocker or report it without bypassing safeguards. Paid AWS Device Farm testing still requires the estimate and explicit approval described above.
 
 ## Commit & Pull Request Guidelines
 
