@@ -89,3 +89,77 @@ test('landscape phone keeps scoring clear of the notch and home indicator', asyn
   await score(page, 'Foul', 15);
   await checkBoard(page, 'Bob');
 });
+
+for (const [device, width, height, breaker] of [
+  ['phone', 390, 844, 1],
+  ['tablet', 768, 1024, 0],
+] as const) {
+  const players = ['Alice', 'Bob'];
+  for (const decision of ['accept', 'repeat'] as const) {
+    const repeat = decision === 'repeat';
+    const balls = repeat ? 15 : 14;
+    const shooter = repeat ? breaker : 1 - breaker;
+    const inning = !repeat && breaker === 1 ? 2 : 1;
+    test(`${device} restores clocks and the ${decision} decision through reload and undo`, async ({
+      page,
+    }) => {
+      const start = Date.UTC(2026, 0, 1, 12);
+      await page.clock.setFixedTime(start);
+      await page.setViewportSize({ width, height });
+      await startNewGame(page, { breakingPlayerIndex: breaker });
+      await checkBoard(page, players[breaker]);
+      await page.getByRole('button', { name: 'Foul', exact: true }).tap();
+      await page.getByRole('button', { name: /Illegal Break/ }).tap();
+      await page
+        .getByTestId('balls-on-table-modal')
+        .getByRole('button', { name: '14' })
+        .tap();
+      const dismiss = page.getByTestId('alert-modal').getByRole('button', { name: 'OK' });
+      await dismiss.tap();
+      const prompt = page.getByRole('heading', { name: 'Foul on the Break' });
+      await expect(prompt).toBeVisible();
+      await page.reload();
+      await expect(prompt).toBeVisible();
+
+      // Separate match and turn start times so a fallback to either clock fails.
+      await page.clock.setFixedTime(start + 60000);
+      if (decision === 'accept') {
+        await page.getByRole('button', { name: 'Accept the table as-is' }).tap();
+      } else {
+        await page
+          .getByRole('button', { name: `Require ${players[breaker]} to break again` })
+          .tap();
+        await dismiss.tap();
+      }
+      const checkDecision = async () => {
+        await checkBoard(page, players[shooter]);
+        await expect(prompt).toBeHidden();
+        await expect(page.getByTestId('player-score-' + breaker)).toHaveText('-1');
+        await expect(page.getByTestId('bot-indicator')).toHaveText(String(balls));
+        await expect(page.getByText('Inning ' + inning, { exact: true })).toBeVisible();
+        await expect(page.getByText('Re-Break', { exact: true })).toHaveCount(
+          repeat ? 1 : 0,
+        );
+      };
+      await checkDecision();
+      await page.setViewportSize({ width: height, height: width });
+      await page.clock.setFixedTime(start + 97000);
+      await page.reload();
+      await checkDecision();
+      await expect(page.getByTestId('turn-timer')).toHaveText('00:37');
+      await expect(page.getByText('00:01:37', { exact: true })).toBeVisible();
+
+      await score(page, 'Miss', balls);
+      await checkBoard(page, players[1 - shooter]);
+      await expect(page.getByTestId('turn-timer')).toHaveText('00:00');
+      await page.getByRole('button', { name: 'Undo last action' }).tap();
+      await checkDecision();
+      await page.reload();
+      await checkDecision();
+      await page.getByRole('button', { name: 'End Game', exact: true }).tap();
+      await expect(page.getByRole('heading', { name: 'End Game?' })).toBeVisible();
+      await page.getByRole('button', { name: 'End Game', exact: true }).last().tap();
+      await expect(page.getByTestId('game-summary-panel')).toBeVisible();
+    });
+  }
+}
