@@ -124,6 +124,13 @@ export function forkRejectedImport(user: AppUser, rejected: GameData, latest: Ga
     );
   });
   if (!original || hasImportedCopy(user, id)) return null;
+  return forkPendingGame(user, latest);
+}
+
+// Commit the replacement before retiring the only durable copy. The mapping
+// also keeps a resumed tab from recreating the old ID after the move.
+export function forkPendingGame(user: AppUser, latest: GameData) {
+  const { id } = latest;
   const stored = readValidated(gameKey(user, id), isValidGameData, null);
   if (stored?.owner_id !== user.id || stored.revision !== latest.revision) return null;
   const copy = {
@@ -131,7 +138,7 @@ export function forkRejectedImport(user: AppUser, rejected: GameData, latest: Ga
     id: uuid(),
     revision: uuid(),
     previousRevision: undefined,
-    ancestors: undefined,
+    ancestors: [],
   };
   const active = readValidated(activeKey(user), isValidGameData, null);
   const target = gameKey(user, copy.id);
@@ -144,7 +151,7 @@ export function forkRejectedImport(user: AppUser, rejected: GameData, latest: Ga
   ) {
     safeRemove(target);
     safeRemove(importedKey(user, id));
-    throw new Error('Unable to restore imported game');
+    throw new Error('Unable to restore pending game');
   }
   safeRemove(gameKey(user, id));
   return copy;

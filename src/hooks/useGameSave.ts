@@ -2,7 +2,12 @@ import { useRef } from 'react';
 
 import { v4 as uuid } from 'uuid';
 
-import { lastSynced, saveSnapshot } from '../backend/gameWrites';
+import {
+  lastSynced,
+  saveSnapshot,
+  isSuperseded,
+  type WriteSession,
+} from '../backend/gameWrites';
 import { GameConflictError } from '../lib/awsApiClient';
 import { activeKey, gameKey, hasImportedCopy } from '../utils/gameStorage';
 import { isValidGameData } from '../utils/gameValidation';
@@ -24,8 +29,21 @@ type UseGameSaveArgs = {
 
 type WinnerId = number | string | null;
 
+type SaveHead = { current: GameData | null };
+
+// Keep per-tab bookkeeping off the persisted game and reset it on resume.
+const sessions = new WeakMap<
+  SaveHead,
+  {
+    head: GameData;
+    historyRevision?: string;
+    activeRevision?: string;
+    writes: WriteSession;
+  }
+>();
+
 export const persistGameHelper = async (options: {
-  saveHead?: { current: GameData | null };
+  saveHead?: SaveHead;
   backend: GameBackend;
   user: AppUser | null;
   saveGameState: (state: GameData) => void;
@@ -58,15 +76,25 @@ export const persistGameHelper = async (options: {
 
   const { saveHead } = options;
   const resumed = saveHead?.current;
+  const prior = saveHead && sessions.get(saveHead);
+  const session =
+    prior &&
+    prior.head === resumed &&
+    resumed.id === gameId &&
+    resumed.owner_id === user?.id
+      ? prior
+      : undefined;
+  const activeRevision = session ? session.activeRevision : resumed?.revision;
   const ownsActiveSlot = () => {
     const active = readValidated(activeKey(user), isValidGameData, null);
     return (
       !active ||
-      (active.id === (resumed?.id ?? gameId) && active.revision === resumed?.revision)
+      (active.id === (resumed?.id ?? gameId) && active.revision === activeRevision)
     );
   };
   const parent = (resumed?.conflictOf ?? resumed?.id) === gameId ? resumed : null;
   const previousRevision = parent?.revision;
+  let historyRevision = session ? session.historyRevision : previousRevision;
   const ancestors =
     user && previousRevision
       ? [
@@ -95,10 +123,19 @@ export const persistGameHelper = async (options: {
   if (user) {
     const stored = readValidated(gameKey(user, gameId), isValidGameData, null);
     const synced = lastSynced(user, gameId);
+    // After restart the active slot can be newer than the history cache.
+    if (
+      !session &&
+      synced &&
+      synced === previousRevision &&
+      stored?.revision &&
+      isSuperseded(user, stored)
+    )
+      historyRevision = stored.revision;
     if (
       parent?.conflictOf ||
       (!stored && previousRevision && hasImportedCopy(user, gameId)) ||
-      (stored && stored.revision !== previousRevision) ||
+      (stored && stored.revision !== historyRevision) ||
       (synced && !ancestors.includes(synced))
     ) {
       // Keep the stale tab's work out of both the active slot and the upload queue.
@@ -119,12 +156,36 @@ export const persistGameHelper = async (options: {
       );
       return;
     }
-    if (saveHead) saveHead.current = snapshot;
   }
   const savedLocally = writeValidated(gameKey(user, gameId), snapshot);
+  const writes = session?.writes ?? {};
+  if (user && saveHead) {
+    saveHead.current = snapshot;
+    sessions.set(saveHead, {
+      head: snapshot,
+      historyRevision: savedLocally ? snapshot.revision : historyRevision,
+      activeRevision,
+      writes,
+    });
+  }
   if (!user || ownsActiveSlot()) {
-    if (!completed) saveGameState(snapshot);
-    else if (savedLocally) clearGameState();
+    if (!completed) {
+      // Keep the last durable history revision in the active slot even
+      // after acknowledgements trim the ordinary offline ancestry.
+      saveGameState(
+        !savedLocally && user && historyRevision && !ancestors.includes(historyRevision)
+          ? { ...snapshot, ancestors: [...ancestors, historyRevision] }
+          : snapshot,
+      );
+      const saved = saveHead && sessions.get(saveHead);
+      if (
+        user &&
+        saved &&
+        readValidated(activeKey(user), isValidGameData, null)?.revision ===
+          snapshot.revision
+      )
+        saved.activeRevision = snapshot.revision;
+    } else if (savedLocally) clearGameState();
   }
   window.dispatchEvent(
     new CustomEvent('runcount:local-save', { detail: { savedLocally, owner: user?.id } }),
@@ -143,7 +204,13 @@ export const persistGameHelper = async (options: {
   if (!user) return;
 
   try {
-    await saveSnapshot(backend, user, snapshot);
+    await saveSnapshot(
+      backend,
+      user,
+      snapshot,
+      writes,
+      savedLocally ? undefined : historyRevision,
+    );
     if (completed && !savedLocally && ownsActiveSlot()) clearGameState();
   } catch (err) {
     // SaveStatus already shows pending uploads and offers a manual retry.

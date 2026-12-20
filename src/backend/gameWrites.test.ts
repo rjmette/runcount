@@ -189,3 +189,103 @@ it('discards device-only drafts without creating cloud tombstones', async () => 
   expect(deleteGame).not.toHaveBeenCalled();
   expect(readValidated(gameKey(user, draft.id), isValidGameData, null)).toBeNull();
 });
+
+describe('pending saves from before ancestry tracking', () => {
+  const game = createMockGameData({
+    owner_id: user.id,
+    revision: 'latest',
+    actions: [1, 2].map((value) => ({
+      type: 'score' as const,
+      value,
+      playerId: 0,
+      timestamp: new Date(),
+    })),
+  });
+  const key = storageScope(user) + 'revision:' + game.id;
+  beforeEach(() => {
+    writeValidated(gameKey(user, game.id), game);
+    writeValidated(activeKey(user), game);
+  });
+
+  it('keeps the original retryable when storing the recovery copy fails', async () => {
+    safeSet(key, 'unknown');
+    const saveGame = vi.fn();
+    const backend = { saveGame } as unknown as GameBackend;
+    vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    try {
+      expect(await retryPending(backend, user)).toMatchObject([{ status: 'rejected' }]);
+      expect(saveGame).not.toHaveBeenCalled();
+      for (const slot of [gameKey(user, game.id), activeKey(user)])
+        expect(readValidated(slot, isValidGameData, null)?.revision).toBe(game.revision);
+    } finally {
+      vi.restoreAllMocks();
+    }
+    await retryPending(backend, user);
+    expect(saveGame).toHaveBeenCalledTimes(1);
+    expect(syncStatus(user).count).toBe(0);
+  });
+
+  it('does not fork a modern root or move an edit made during recovery', async () => {
+    const newer = { ...game, revision: 'new', ancestors: [] };
+    const saveGame = vi.fn(async () => {
+      writeValidated(gameKey(user, game.id), newer);
+      throw new GameConflictError('changed');
+    });
+    const backend = { saveGame } as unknown as GameBackend;
+    await retryPending(backend, user);
+    await retryPending(backend, user);
+    expect(saveGame).toHaveBeenCalledTimes(1);
+    expect(readValidated(gameKey(user, game.id), isValidGameData, null)?.revision).toBe(
+      'new',
+    );
+    expect(syncStatus(user)).toMatchObject({ count: 1, conflict: true });
+  });
+
+  it('replays the exact interrupted request if it is the pending revision', async () => {
+    safeSet(key, 'base');
+    writeValidated(key + ':sending', { ...game, previousRevision: 'base' });
+    const saveGame = vi.fn();
+    const backend = { saveGame } as unknown as GameBackend;
+    await retryPending(backend, user);
+    await retryPending(backend, user);
+    expect(saveGame).toHaveBeenCalledTimes(1);
+    expect(saveGame.mock.calls[0][0]).toMatchObject({
+      id: game.id,
+      revision: game.revision,
+      previousRevision: 'base',
+    });
+    expect(syncStatus(user).count).toBe(0);
+  });
+
+  it.each(['receipt', 'interrupted', 'cloud conflict'])(
+    'preserves both scores under one retryable ID with an unverifiable %s',
+    async (reason) => {
+      const saveGame = vi.fn();
+      if (reason === 'receipt') safeSet(key, 'other');
+      if (reason === 'interrupted')
+        writeValidated(key + ':sending', { ...game, revision: 'earlier', actions: [] });
+      if (reason === 'cloud conflict')
+        saveGame.mockRejectedValueOnce(new GameConflictError('changed'));
+      saveGame.mockRejectedValueOnce(new Error('offline'));
+      const backend = { saveGame } as unknown as GameBackend;
+      await retryPending(backend, user);
+      const copy = readValidated(activeKey(user), isValidGameData, null)!;
+      expect(copy.id).not.toBe(game.id);
+      expect(copy.actions.map((a) => a.value)).toEqual([1, 2]);
+      expect(syncStatus(user).count).toBe(1);
+      await retryPending(backend, user);
+      await retryPending(backend, user);
+      const writes = saveGame.mock.calls.map(([payload]) => payload);
+      expect(writes.map((g) => g.id)).toEqual([
+        ...(reason === 'cloud conflict' ? [game.id] : []),
+        copy.id,
+        copy.id,
+      ]);
+      expect(writes.every((g) => !g.previousRevision)).toBe(true);
+      expect(writes.at(-1)).toEqual(writes.at(-2));
+      expect(syncStatus(user).count).toBe(0);
+    },
+  );
+});
