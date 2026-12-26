@@ -30,12 +30,19 @@ const tails = new Map<string, Promise<void>>();
 const keyFor = (user: AppUser, id: string) => storageScope(user) + 'revision:' + id;
 export const lastSynced = (user: AppUser, id: string) => safeGet(keyFor(user, id));
 
-// A quota failure can prevent even a small marker from being created.
-// In that case require the active match to be acknowledged and to name
-// this precise cached revision as an ancestor.
+export const pendingWrite = (user: AppUser, id: string) => tails.get(keyFor(user, id));
+
+// Completion clears the active slot. If even the marker cannot fit, keep
+// the exact superseded revision available for the post-game route.
+const supersededInMemory = new Map<string, string>();
 export function isSuperseded(user: AppUser, game: GameData) {
   if (!game.revision) return false;
-  if (safeGet(keyFor(user, game.id) + ':superseded') === game.revision) return true;
+  const key = keyFor(user, game.id);
+  if (
+    supersededInMemory.get(key) === game.revision ||
+    safeGet(key + ':superseded') === game.revision
+  )
+    return true;
   const active = readValidated(activeKey(user), isValidGameData, null);
   return (
     active?.id === game.id &&
@@ -105,25 +112,33 @@ export async function saveSnapshot(
       // Another tab may have replayed this write and advanced while we waited.
       if (safeGet(key) !== before) return;
       if (session) session.interrupted = undefined;
-      if (!safeSet(key, payload.revision!)) {
+      const recorded = safeSet(key, payload.revision!);
+      if (!recorded) {
         if (!session) throw new Error('Unable to record sync status');
         session.receipt = { stored: before, revision: payload.revision! };
-      } else {
-        if (session) session.receipt = undefined;
-        // A smaller receipt can fit even when the updated game cannot.
-        // Keep the old cache for offline reads without queuing it as an edit.
-        if (unsavedHistoryBase && payload.revision === snapshot.revision)
-          safeSet(key + ':superseded', unsavedHistoryBase);
+      } else if (session) session.receipt = undefined;
+      // A smaller receipt can fit even when the updated game cannot.
+      // Keep the old cache for offline reads without queuing it as an edit.
+      if (unsavedHistoryBase && payload.revision === snapshot.revision) {
+        if (!safeSet(key + ':superseded', unsavedHistoryBase))
+          supersededInMemory.set(key, unsavedHistoryBase);
+        else supersededInMemory.delete(key);
       }
+      // A memory receipt cannot replace the replayable parent after restart.
+      if (!recorded) return;
+      const journal = readValidated(key + ':sending', isValidGameData, null);
       if (
-        readValidated(key + ':sending', isValidGameData, null)?.revision ===
-        payload.revision
+        journal?.revision &&
+        (journal.revision === payload.revision ||
+          journal.revision === payload.previousRevision)
       )
         safeRemove(key + ':sending');
     };
     // Preserve the exact request across an ambiguous timeout. A duplicate revision
     // is acknowledged by the API without updating the row a second time.
-    const durable = readValidated(key + ':sending', isValidGameData, null);
+    const journal = readValidated(key + ':sending', isValidGameData, null);
+    // A retained, already acknowledged journal must not hide a newer timeout.
+    const durable = journal?.revision === acknowledgedRevision() ? null : journal;
     const interrupted = durable ?? session?.interrupted;
     const { ancestors, ...payload } = snapshot;
     const lineage =
@@ -183,6 +198,7 @@ export function deleteSnapshot(backend: GameBackend, user: AppUser, id: string) 
     if (!local?.conflictOf) await backend.deleteGame(id);
     safeRemove(key + ':sending');
     safeRemove(key + ':superseded');
+    supersededInMemory.delete(key);
     safeRemove(key);
     safeRemove(gameKey(user, id));
     conflicts.delete(key);

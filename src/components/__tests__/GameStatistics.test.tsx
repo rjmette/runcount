@@ -3,14 +3,22 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 
+import { persistGameHelper } from '../../hooks/useGameSave';
+import { gameKey, storageScope } from '../../utils/gameStorage';
+import { writeValidated } from '../../utils/storage';
 import GameStatistics from '../GameStatistics';
 
+import type { GameBackend } from '../../backend/types';
 import type { GameData } from '../../types/game';
 
 // Mock the shared summary body — GameStatistics is now a data-fetch wrapper
 // around it.
 vi.mock('../GameSummary', () => ({
-  default: () => <div data-testid="game-summary-panel">Game Summary</div>,
+  default: ({ game }: { game: GameData }) => (
+    <div data-testid="game-summary-panel">
+      {game.players[1].score} {game.completed ? 'final' : 'playing'}
+    </div>
+  ),
 }));
 
 // Mock localStorage
@@ -20,6 +28,9 @@ const localStorageMock = (() => {
     getItem: vi.fn((key: string) => store[key] || null),
     setItem: vi.fn((key: string, value: string) => {
       store[key] = value.toString();
+    }),
+    removeItem: vi.fn((key: string) => {
+      delete store[key];
     }),
     clear: vi.fn(() => {
       store = {};
@@ -133,6 +144,76 @@ describe('GameStatistics Component', () => {
       expect(screen.getByTestId('game-summary-panel')).toBeInTheDocument();
     });
   });
+
+  test.each(['history', 'history and receipt', 'all storage'])(
+    'waits for the acknowledged finish when %s writes fail',
+    async (failure) => {
+      const user = { id: 'summary' };
+      const old = {
+        ...mockGameData,
+        owner_id: user.id,
+        revision: 'old-' + failure,
+        completed: false,
+        winner_id: null,
+      };
+      const key = gameKey(user, old.id);
+      const receipt = storageScope(user) + 'revision:' + old.id;
+      writeValidated(key, old);
+      localStorage.setItem(receipt, old.revision);
+      const original = localStorageMock.setItem.getMockImplementation()!;
+      localStorageMock.setItem.mockImplementation((target, value) => {
+        if (
+          target === key ||
+          failure === 'all storage' ||
+          (failure !== 'history' && target === receipt)
+        )
+          throw new DOMException('full', 'QuotaExceededError');
+        original(target, value);
+      });
+      try {
+        let confirm!: () => void;
+        const pending = new Promise<void>((resolve) => {
+          confirm = resolve;
+        });
+        const saveGame = vi.fn((_game: GameData) => pending);
+        const getGame = vi.fn(async () => saveGame.mock.calls[0][0]);
+        const backend = { saveGame, getGame } as unknown as GameBackend;
+        const saving = persistGameHelper({
+          backend,
+          user,
+          gameId: old.id,
+          saveHead: { current: old },
+          players: [old.players[0], { ...old.players[1], score: 100 }],
+          actions: [],
+          completed: true,
+          winner_id: 1,
+          saveGameState: vi.fn(),
+          clearGameState: vi.fn(),
+        });
+        render(
+          <GameStatistics
+            gameId={old.id}
+            backend={backend}
+            user={user}
+            startNewGame={vi.fn()}
+            viewHistory={vi.fn()}
+          />,
+        );
+        await waitFor(() => expect(saveGame).toHaveBeenCalledTimes(1));
+        expect(screen.queryByTestId('game-summary-panel')).toBeNull();
+        expect(getGame).not.toHaveBeenCalled();
+        confirm();
+        await saving;
+        expect(await screen.findByTestId('game-summary-panel')).toHaveTextContent(
+          '100 final',
+        );
+        expect(getGame).toHaveBeenCalledWith(old.id);
+        expect(JSON.parse(localStorage.getItem(key)!).data).toEqual(old);
+      } finally {
+        localStorageMock.setItem.mockImplementation(original);
+      }
+    },
+  );
 
   test('shows error message when game data fails to load', async () => {
     // Mock localStorage to return invalid JSON

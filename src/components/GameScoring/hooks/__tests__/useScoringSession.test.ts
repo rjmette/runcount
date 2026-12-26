@@ -1,8 +1,16 @@
+import { useState } from 'react';
+
 import { act, renderHook } from '@testing-library/react';
 import { vi } from 'vitest';
 
+import { retryPending, deviceGames } from '../../../../backend/gameWrites';
+import { persistGameHelper } from '../../../../hooks/useGameSave';
+import { createMockGameData } from '../../../../testing/factories';
+import { activeKey, gameKey, storageScope } from '../../../../utils/gameStorage';
+import { writeValidated } from '../../../../utils/storage';
 import { useScoringSession } from '../useScoringSession';
 
+import type { GameBackend } from '../../../../backend/types';
 import type { GameAction, GameData, Player } from '../../../../types/game';
 
 const makePlayers = (names: string[], targetScores: number[] = []): Player[] => {
@@ -24,6 +32,63 @@ describe('useScoringSession', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     localStorage.clear();
+  });
+
+  test('moves only the matching mounted head and continues on the recovered revision', async () => {
+    const user = { id: 'account' };
+    const game = createMockGameData({ owner_id: user.id, revision: 'legacy' });
+    writeValidated(activeKey(user), game);
+    writeValidated(gameKey(user, game.id), game);
+    localStorage.setItem(storageScope(user) + 'revision:' + game.id, 'elsewhere');
+    const mount = (saved: GameData) => {
+      return renderHook(() => {
+        const [gameId, setGameId] = useState(saved.id);
+        const session = useScoringSession({
+          players: ['Alice', 'Bob'],
+          playerTargetScores: {},
+          gameId,
+          setGameId,
+          breakingPlayerId: 0,
+          getGameState: () => saved,
+          persistGame: vi.fn(),
+        });
+        return { ...session, gameId };
+      });
+    };
+    const current = mount(game);
+    const stale = mount({ ...game, revision: 'older' });
+    const saveGame = vi.fn();
+    const backend = { saveGame } as unknown as GameBackend;
+    await act(async () => {
+      await retryPending(backend, user);
+    });
+    const [copy] = deviceGames(user);
+    expect(copy.id).not.toBe(game.id);
+    expect(current.result.current.gameId).toBe(copy.id);
+    expect(stale.result.current.gameId).toBe(game.id);
+    expect(stale.result.current.saveHead.current?.revision).toBe('older');
+    const { saveHead, playerData, actions } = current.result.current;
+    expect(saveHead.current).toMatchObject({ id: copy.id, revision: copy.revision });
+    await persistGameHelper({
+      backend,
+      user,
+      saveHead,
+      gameId: current.result.current.gameId,
+      players: [{ ...playerData[0], score: 1 }, playerData[1]],
+      actions,
+      completed: false,
+      winner_id: null,
+      saveGameState: (next) => writeValidated(activeKey(user), next),
+      clearGameState: vi.fn(),
+    });
+    expect(saveGame.mock.calls[1][0]).toMatchObject({
+      id: copy.id,
+      previousRevision: copy.revision,
+    });
+    expect(deviceGames(user)).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem(activeKey(user))!).data.players[0].score).toBe(
+      1,
+    );
   });
 
   test('initializes new game when no saved state', () => {

@@ -285,6 +285,53 @@ describe('scoring with full device storage', () => {
     },
   );
 
+  it.each([false, true])(
+    'recovers unjournaled offline turns after losing a receipt and restarting (competing edit: %s)',
+    async (competing) => {
+      const { save, saveGame, fail } = setup();
+      await save(1);
+      fail((key) => key === receipt);
+      await save(2);
+      const parent = saveGame.mock.calls[1][0];
+      expect(JSON.parse(localStorage.getItem(receipt + ':sending')!).data).toEqual(
+        parent,
+      );
+      vi.restoreAllMocks();
+      fail((key) => key.endsWith(':sending'));
+      saveGame.mockRejectedValue(new Error('offline'));
+      await save(3);
+      await save(4);
+      vi.restoreAllMocks();
+
+      // Discard the session and reconnect map, keeping only device storage.
+      vi.resetModules();
+      const restarted = await import('../backend/gameWrites');
+      const client = await import('../lib/awsApiClient');
+      let cloud = competing ? 'another-tab' : parent.revision;
+      const upload = vi.fn(async (game: GameData) => {
+        if (game.revision === cloud) return;
+        if (game.previousRevision !== cloud)
+          throw new client.GameConflictError('changed');
+        cloud = game.revision;
+      });
+      const backend = { saveGame: upload } as unknown as GameBackend;
+      await restarted.retryPending(backend, user);
+      expect(upload.mock.calls[0][0]).toEqual(parent);
+      const [latest] = restarted.deviceGames(user);
+      expect(latest.players[0].score).toBe(4);
+      if (competing) {
+        expect(cloud).toBe('another-tab');
+        expect(restarted.syncStatus(user)).toMatchObject({ count: 1, conflict: true });
+        expect(localStorage.getItem(receipt + ':sending')).not.toBeNull();
+      } else {
+        expect(upload.mock.calls[1][0].previousRevision).toBe(parent.revision);
+        expect(cloud).toBe(latest.revision);
+        expect(localStorage.getItem(receipt + ':sending')).toBeNull();
+        expect(await restarted.retryPending(backend, user)).toEqual([]);
+      }
+    },
+  );
+
   it('does not retry superseded history or reject the active revision on resume', async () => {
     const { save, saveHead, saveGame, fail } = setup();
     await save(1);

@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 
+import { flushSync } from 'react-dom';
 import { v4 as uuidv4 } from 'uuid';
 
 import { type Player, type GameAction, type GameData } from '../../../types/game';
+import { onActiveRecovery } from '../../../utils/gameStorage';
 import { targetForPlayer } from '../../../utils/playerNames';
 import { replayActions } from '../utils/replayActions';
 
@@ -96,6 +98,27 @@ export const useScoringSession = ({
   });
 
   const saveHead = useRef<GameData | null>(null);
+  useEffect(
+    () =>
+      onActiveRecovery((original, replacement) => {
+        const head = saveHead.current;
+        if (
+          !head ||
+          head.conflictOf ||
+          head.id !== original.id ||
+          head.owner_id !== original.owner_id ||
+          !head.revision ||
+          head.revision !== original.revision
+        )
+          return;
+        // Recovery changes identity only. Keep the live table and timers intact.
+        saveHead.current = replacement;
+        // Commit the new ID before another input can use the old handlers.
+        flushSync(() => setGameId(replacement.id));
+      }),
+    [setGameId],
+  );
+
   const initializedRef = useRef(false);
   useEffect(() => {
     if (initializedRef.current) return;

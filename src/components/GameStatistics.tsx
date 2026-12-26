@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 
+import { isSuperseded, pendingWrite } from '../backend/gameWrites';
 import { type GameStatisticsProps, type GameData } from '../types/game';
 import { gameKey } from '../utils/gameStorage';
 import { isValidGameData } from '../utils/gameValidation';
@@ -23,43 +24,41 @@ const GameStatistics: React.FC<GameStatisticsProps> = ({
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let cancelled = false;
     const fetchGameData = async () => {
-      if (!gameId) {
-        console.log('No game ID provided, skipping fetch');
-        setError('No game ID provided');
-        setLoading(false);
-        return;
-      }
-
+      setLoading(true);
+      setError('');
       try {
-        setLoading(true);
-        console.log('Fetching game data for ID:', gameId);
-
-        // First try to get game from localStorage if available.
-        // readValidated parses, validates the shape, and clears corrupt entries.
-        const localGameData = readValidated(gameKey(user, gameId), isValidGameData, null);
-        if (localGameData) {
-          console.log('Found valid game in localStorage');
-          setGameData(localGameData as GameData);
-          setLoading(false);
+        if (!gameId) {
+          setError('No game ID provided');
           return;
         }
-        console.log('No valid game found in localStorage, trying backend');
-
-        // If no local data, try cloud backend
-        const data = await backend.getGame(gameId);
-
-        console.log('Fetched game data from cloud backend:', data);
-        setGameData(data);
-      } catch (err) {
-        console.error('Error in fetchGameData:', err);
-        setError('Failed to load game data');
+        const readLocal = () =>
+          readValidated(gameKey(user, gameId), isValidGameData, null);
+        let local = readLocal();
+        // Manual completion navigates immediately. If the final device write
+        // failed, let its cloud request settle before checking the old cache.
+        if (user && !local?.completed) {
+          await pendingWrite(user, gameId)?.catch(() => undefined);
+          if (cancelled) return;
+          local = readLocal();
+        }
+        const data =
+          local && (!user || !isSuperseded(user, local))
+            ? local
+            : await backend.getGame(gameId);
+        if (!cancelled) setGameData(data);
+      } catch {
+        if (!cancelled) setError('Failed to load game data');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    fetchGameData();
+    void fetchGameData();
+    return () => {
+      cancelled = true;
+    };
   }, [gameId, backend, user]);
 
   if (loading) {
