@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { act, renderHook } from '@testing-library/react';
 import { vi } from 'vitest';
 
@@ -39,19 +41,19 @@ describe('useScoringSession', () => {
     writeValidated(gameKey(user, game.id), game);
     localStorage.setItem(storageScope(user) + 'revision:' + game.id, 'elsewhere');
     const mount = (saved: GameData) => {
-      const setGameId = vi.fn();
-      const { result } = renderHook(() =>
-        useScoringSession({
+      return renderHook(() => {
+        const [gameId, setGameId] = useState(saved.id);
+        const session = useScoringSession({
           players: ['Alice', 'Bob'],
           playerTargetScores: {},
-          gameId: saved.id,
+          gameId,
           setGameId,
           breakingPlayerId: 0,
           getGameState: () => saved,
           persistGame: vi.fn(),
-        }),
-      );
-      return { result, setGameId };
+        });
+        return { ...session, gameId };
+      });
     };
     const current = mount(game);
     const stale = mount({ ...game, revision: 'older' });
@@ -62,8 +64,8 @@ describe('useScoringSession', () => {
     });
     const [copy] = deviceGames(user);
     expect(copy.id).not.toBe(game.id);
-    expect(current.setGameId).toHaveBeenCalledWith(copy.id);
-    expect(stale.setGameId).not.toHaveBeenCalled();
+    expect(current.result.current.gameId).toBe(copy.id);
+    expect(stale.result.current.gameId).toBe(game.id);
     expect(stale.result.current.saveHead.current?.revision).toBe('older');
     const { saveHead, playerData, actions } = current.result.current;
     expect(saveHead.current).toMatchObject({ id: copy.id, revision: copy.revision });
@@ -71,7 +73,7 @@ describe('useScoringSession', () => {
       backend,
       user,
       saveHead,
-      gameId: copy.id,
+      gameId: current.result.current.gameId,
       players: [{ ...playerData[0], score: 1 }, playerData[1]],
       actions,
       completed: false,

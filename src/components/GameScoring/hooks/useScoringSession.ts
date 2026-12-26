@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 
+import { flushSync } from 'react-dom';
 import { v4 as uuidv4 } from 'uuid';
 
 import { type Player, type GameAction, type GameData } from '../../../types/game';
@@ -112,7 +113,8 @@ export const useScoringSession = ({
           return;
         // Recovery changes identity only. Keep the live table and timers intact.
         saveHead.current = replacement;
-        setGameId(replacement.id);
+        // Commit the new ID before another input can use the old handlers.
+        flushSync(() => setGameId(replacement.id));
       }),
     [setGameId],
   );
