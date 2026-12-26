@@ -127,6 +127,18 @@ export function forkRejectedImport(user: AppUser, rejected: GameData, latest: Ga
   return forkPendingGame(user, latest);
 }
 
+// Notify only mounted sessions in this tab. Other tabs must still pass
+// the ordinary stale-write checks when they next score.
+type RecoveryListener = (original: GameData, replacement: GameData) => void;
+const recoveryListeners = new Set<RecoveryListener>();
+
+export function onActiveRecovery(listener: RecoveryListener) {
+  recoveryListeners.add(listener);
+  return () => {
+    recoveryListeners.delete(listener);
+  };
+}
+
 // Commit the replacement before retiring the only durable copy. The mapping
 // also keeps a resumed tab from recreating the old ID after the move.
 export function forkPendingGame(user: AppUser, latest: GameData) {
@@ -141,18 +153,21 @@ export function forkPendingGame(user: AppUser, latest: GameData) {
     ancestors: [],
   };
   const active = readValidated(activeKey(user), isValidGameData, null);
+  const movesActive =
+    active?.id === id &&
+    active.owner_id === user.id &&
+    active.revision === stored.revision;
   const target = gameKey(user, copy.id);
   if (!writeValidated(target, copy)) throw new Error('Device storage full');
   if (
     !safeSet(importedKey(user, id), copy.id) ||
-    (active?.id === id &&
-      active.revision === stored.revision &&
-      !writeValidated(activeKey(user), copy))
+    (movesActive && !writeValidated(activeKey(user), copy))
   ) {
     safeRemove(target);
     safeRemove(importedKey(user, id));
     throw new Error('Unable to restore pending game');
   }
   safeRemove(gameKey(user, id));
+  if (movesActive) recoveryListeners.forEach((listener) => listener(stored, copy));
   return copy;
 }
