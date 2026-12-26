@@ -105,25 +105,30 @@ export async function saveSnapshot(
       // Another tab may have replayed this write and advanced while we waited.
       if (safeGet(key) !== before) return;
       if (session) session.interrupted = undefined;
-      if (!safeSet(key, payload.revision!)) {
+      const recorded = safeSet(key, payload.revision!);
+      if (!recorded) {
         if (!session) throw new Error('Unable to record sync status');
         session.receipt = { stored: before, revision: payload.revision! };
-      } else {
-        if (session) session.receipt = undefined;
-        // A smaller receipt can fit even when the updated game cannot.
-        // Keep the old cache for offline reads without queuing it as an edit.
-        if (unsavedHistoryBase && payload.revision === snapshot.revision)
-          safeSet(key + ':superseded', unsavedHistoryBase);
-      }
+      } else if (session) session.receipt = undefined;
+      // A smaller receipt can fit even when the updated game cannot.
+      // Keep the old cache for offline reads without queuing it as an edit.
+      if (unsavedHistoryBase && payload.revision === snapshot.revision)
+        safeSet(key + ':superseded', unsavedHistoryBase);
+      // A memory receipt cannot replace the replayable parent after restart.
+      if (!recorded) return;
+      const journal = readValidated(key + ':sending', isValidGameData, null);
       if (
-        readValidated(key + ':sending', isValidGameData, null)?.revision ===
-        payload.revision
+        journal?.revision &&
+        (journal.revision === payload.revision ||
+          journal.revision === payload.previousRevision)
       )
         safeRemove(key + ':sending');
     };
     // Preserve the exact request across an ambiguous timeout. A duplicate revision
     // is acknowledged by the API without updating the row a second time.
-    const durable = readValidated(key + ':sending', isValidGameData, null);
+    const journal = readValidated(key + ':sending', isValidGameData, null);
+    // A retained, already acknowledged journal must not hide a newer timeout.
+    const durable = journal?.revision === acknowledgedRevision() ? null : journal;
     const interrupted = durable ?? session?.interrupted;
     const { ancestors, ...payload } = snapshot;
     const lineage =
