@@ -1,6 +1,10 @@
 import { type Player, type GameAction } from '../../../types/game';
-
-const THREE_FOUL_PENALTY = 15;
+import {
+  applyAction,
+  createFoul,
+  pocketed,
+  THREE_FOUL_PENALTY,
+} from '../utils/scoringRules';
 
 interface UseGameActionsProps {
   playerData: Player[];
@@ -65,421 +69,128 @@ export const useGameActions = ({
   playerNeedsReBreak,
   setMatchEndTime,
 }: UseGameActionsProps) => {
-  const resolveNextTableState = (botsValue: number) => (botsValue === 0 ? 15 : botsValue);
-
-  const handleAddScore = (score: number, botsValue?: number) => {
-    if (botsValue === undefined) {
-      return { needsBOTInput: true, action: 'newrack' };
-    }
-
-    const ballsPocketed = Math.max(0, ballsOnTable - botsValue);
-    const pointsScored = ballsPocketed;
-
-    const newAction: GameAction = {
-      type: 'score',
-      playerId: playerData[activePlayerIndex].id,
-      value: pointsScored,
-      timestamp: new Date(),
-      ballsOnTable: 15,
-    };
-
-    if (playerNeedsReBreak === playerData[activePlayerIndex].id) {
-      setPlayerNeedsReBreak(null);
-    }
-
-    setBallsOnTable(15);
-    setActions([...actions, newAction]);
-    setIsUndoEnabled(true);
-
-    const updatedPlayerData = [...playerData];
-    updatedPlayerData[activePlayerIndex].score += pointsScored;
-    updatedPlayerData[activePlayerIndex].consecutiveFouls = 0;
-
-    const newCurrentRun = currentRun + pointsScored;
-    setCurrentRun(newCurrentRun);
-    if (newCurrentRun > updatedPlayerData[activePlayerIndex].highRun) {
-      updatedPlayerData[activePlayerIndex].highRun = newCurrentRun;
-    }
-
-    setPlayerData(updatedPlayerData);
-
-    const playerTargetScore = updatedPlayerData[activePlayerIndex].targetScore;
-    if (updatedPlayerData[activePlayerIndex].score >= playerTargetScore) {
-      const winner = { ...updatedPlayerData[activePlayerIndex] };
-      setGameWinner(winner);
-      setMatchEndTime(new Date());
-      setShowEndGameModal(true);
-      persistGame(gameId, updatedPlayerData, [...actions, newAction], true, winner.id);
-    } else {
-      persistGame(gameId, updatedPlayerData, [...actions, newAction], false, null);
-    }
-
-    return { needsBOTInput: false };
+  const state = {
+    playerData,
+    activePlayerIndex,
+    currentRun,
+    ballsOnTable,
+    currentInning,
+    playerNeedsReBreak,
+    gameWinner: null,
   };
+  const active = playerData[activePlayerIndex];
 
-  const handleAddFoul = (
-    botsValue?: number,
-    foulPenalty?: number,
-    options?: AddFoulOptions,
+  const showFoulAlert = (
+    action: GameAction,
+    index: number,
+    player: Player,
+    manual: boolean,
   ) => {
-    if (botsValue === undefined) {
-      return { needsBOTInput: true, action: 'foul' };
-    }
-
-    const actingPlayerIndex =
-      options?.playerIdOverride !== undefined
-        ? playerData.findIndex((player) => player.id === options.playerIdOverride)
-        : activePlayerIndex;
-    const playerIndex = actingPlayerIndex === -1 ? activePlayerIndex : actingPlayerIndex;
-
-    // Check if this is the first action of the game (i.e., the opening break)
-    // or if the player needs to re-break
-    const isOpeningBreak =
-      (actions.length === 0 && currentInning === 1) ||
-      playerNeedsReBreak === playerData[playerIndex].id;
-
-    // Use the provided penalty, or default to -2 for break fouls, -1 for regular
-    const penaltyValue =
-      foulPenalty !== undefined ? -Math.abs(foulPenalty) : isOpeningBreak ? -2 : -1;
-
-    // Per WPA 4.10/4.11, a "breaking foul" is the 2-point illegal-break penalty.
-    // It does NOT count toward the three-consecutive-foul rule — only standard
-    // fouls do (including a 1-point scratch on an otherwise legal break).
-    const isBreakingFoul = isOpeningBreak && Math.abs(penaltyValue) === 2;
-
-    const ballsPocketed = Math.max(0, ballsOnTable - botsValue);
-    // Scored balls represent at least one intervening legal shot, which breaks
-    // the prior consecutive-foul sequence under WPA 3.13. The foul ending this
-    // inning therefore starts a new sequence instead of extending the old one.
-    const hasInterveningLegalShot = ballsPocketed > 0;
-
-    const isThirdConsecutiveFoul =
-      playerData[playerIndex].consecutiveFouls === 2 &&
-      !isBreakingFoul &&
-      !hasInterveningLegalShot;
-
-    const manualDecision = options?.manualConsecutiveDecision;
-    const isManualThreeFoul = manualDecision === 'threeFoul';
-
-    const newAction: GameAction = {
-      type: 'foul',
-      playerId: playerData[playerIndex].id,
-      value: penaltyValue,
-      timestamp: new Date(),
-      ballsOnTable: botsValue,
-      reBreak: isThirdConsecutiveFoul || isManualThreeFoul,
-      isBreakFoul: isOpeningBreak,
-    };
-
-    setBallsOnTable(resolveNextTableState(botsValue));
-    setActions([...actions, newAction]);
-    setIsUndoEnabled(true);
-
-    const nextPlayerIndex = (playerIndex + 1) % playerData.length;
-    const updatedPlayerData = [...playerData];
-
-    const hasScoreActions = actions.some(
-      (action) =>
-        action.type === 'score' && action.playerId === playerData[playerIndex].id,
-    );
-
-    const totalToAdd = hasScoreActions ? ballsPocketed : currentRun + ballsPocketed;
-    updatedPlayerData[playerIndex].score += totalToAdd;
-
-    if (totalToAdd > updatedPlayerData[playerIndex].highRun) {
-      updatedPlayerData[playerIndex].highRun = totalToAdd;
-    }
-
-    const previousConsecutiveFouls = updatedPlayerData[playerIndex].consecutiveFouls;
-    // A breaking foul is still a foul (counts toward total fouls) but does not
-    // advance the consecutive-foul count under WPA 4.11.
-    if (!isBreakingFoul) {
-      updatedPlayerData[playerIndex].consecutiveFouls = hasInterveningLegalShot
-        ? 1
-        : previousConsecutiveFouls + 1;
-    }
-    updatedPlayerData[playerIndex].fouls += 1;
-
-    if (manualDecision === 'regular') {
-      updatedPlayerData[playerIndex].consecutiveFouls = 1;
-    }
-
-    const shouldApplyThreeFoulPenalty =
-      isManualThreeFoul ||
-      (!manualDecision && updatedPlayerData[playerIndex].consecutiveFouls === 3);
-
-    // Check for three consecutive fouls (automatic or manual override)
-    if (shouldApplyThreeFoulPenalty) {
-      // Apply the foul penalty first (use the actual penalty value from the action)
-      const actualPenalty = Math.abs(penaltyValue);
-      updatedPlayerData[playerIndex].score += penaltyValue;
-
-      // Then apply the additional 15-point penalty for three consecutive fouls
-      updatedPlayerData[playerIndex].score -= THREE_FOUL_PENALTY;
-      updatedPlayerData[playerIndex].consecutiveFouls = 0;
-      setBallsOnTable(15);
-      setPlayerNeedsReBreak(updatedPlayerData[playerIndex].id);
-
-      const playerName = updatedPlayerData[playerIndex].name;
+    const actualPenalty = Math.abs(action.value);
+    const playerName = player.name;
+    if (action.reBreak) {
       const prefix =
-        isManualThreeFoul && previousConsecutiveFouls < 2
+        manual && playerData[index].consecutiveFouls < 2
           ? `${playerName} has been assessed a manual three-foul penalty. `
           : `${playerName} has committed three consecutive fouls! `;
       setAlertMessage(
         `${prefix}${actualPenalty + THREE_FOUL_PENALTY}-point penalty applied (${
           actualPenalty
-        } for ${isOpeningBreak ? 'break ' : ''}foul + ${THREE_FOUL_PENALTY} for three consecutive fouls). ${playerName} must re-break all 15 balls under opening break requirements.`,
+        } for ${action.isBreakFoul ? 'break ' : ''}foul + ${THREE_FOUL_PENALTY} for three consecutive fouls). ${playerName} must re-break all 15 balls under opening break requirements.`,
       );
+
       setShowAlertModal(true);
-    }
-    // Handle break fouls that are not three consecutive fouls
-    else if (isOpeningBreak) {
-      // Apply the penalty (already negative)
-      updatedPlayerData[playerIndex].score += penaltyValue;
-
-      const breakerName = updatedPlayerData[playerIndex].name;
-      const incomingPlayerName = updatedPlayerData[nextPlayerIndex].name;
-      const actualPenalty = Math.abs(penaltyValue);
-
+    } else if (player.consecutiveFouls === 2) {
+      const deduction = action.isBreakFoul ? 'foul' : '1-point';
       setAlertMessage(
-        `${breakerName} fouled on the break! ${actualPenalty}-point penalty applied. ${incomingPlayerName} can choose to accept the table as-is or require ${breakerName} to break again (with the same foul penalties if they foul again).`,
+        `Warning: ${playerName} has two consecutive fouls. A third consecutive foul will result in a 15-point penalty plus the regular ${deduction} deduction.`,
       );
       setShowAlertModal(true);
-
-      // Display warning if they now have two consecutive fouls
-      if (updatedPlayerData[playerIndex].consecutiveFouls === 2) {
-        const playerName = updatedPlayerData[playerIndex].name;
-        setAlertMessage(
-          `Warning: ${playerName} has two consecutive fouls. A third consecutive foul will result in a 15-point penalty plus the regular foul deduction.`,
-        );
-        setShowAlertModal(true);
-      }
-
-      // Keep the same player as the active player in case a re-break is chosen
-      // The actual player switch will be handled by the UI after the incoming player makes their choice
+    } else if (action.isBreakFoul) {
+      const incomingPlayerName = playerData[(index + 1) % playerData.length].name;
+      setAlertMessage(
+        `${playerName} fouled on the break! ${actualPenalty}-point penalty applied. ${incomingPlayerName} can choose to accept the table as-is or require ${playerName} to break again (with the same foul penalties if they foul again).`,
+      );
+      setShowAlertModal(true);
     }
-    // Handle regular fouls (not break fouls and not three consecutive)
-    else {
-      updatedPlayerData[playerIndex].score -= 1;
+  };
 
-      if (updatedPlayerData[playerIndex].consecutiveFouls === 2) {
-        const playerName = updatedPlayerData[playerIndex].name;
-        setAlertMessage(
-          `Warning: ${playerName} has two consecutive fouls. A third consecutive foul will result in a 15-point penalty plus the regular 1-point deduction.`,
-        );
-        setShowAlertModal(true);
-      }
+  const commit = (action: GameAction, index = activePlayerIndex, manual = false) => {
+    const next = applyAction(state, action, actions);
+    const nextActions = [...actions, action];
+    setActions(nextActions);
+    setIsUndoEnabled(true);
+    setBallsOnTable(next.ballsOnTable);
+    setCurrentRun(next.currentRun);
+    setPlayerData(next.playerData);
+    if (next.playerNeedsReBreak !== playerNeedsReBreak)
+      setPlayerNeedsReBreak(next.playerNeedsReBreak);
+    if (next.currentInning !== currentInning) setCurrentInning(next.currentInning);
+    let turn: Date | undefined;
+    if (next.activePlayerIndex !== activePlayerIndex) {
+      setActivePlayerIndex(next.activePlayerIndex);
+      turn = new Date();
+      setTurnStartTime(turn);
     }
-
-    setCurrentRun(0);
-
-    // Only switch players if it's not a break foul or a three-foul situation
-    // For break fouls, we'll let the UI handle it after the incoming player makes their choice
-    let newTurnStartTime: Date | undefined;
-    if (!isOpeningBreak && !shouldApplyThreeFoulPenalty) {
-      if (nextPlayerIndex === 0) {
-        setCurrentInning(currentInning + 1);
-      }
-      updatedPlayerData[nextPlayerIndex].innings += 1;
-      setActivePlayerIndex(nextPlayerIndex);
-      newTurnStartTime = new Date();
-      setTurnStartTime(newTurnStartTime);
-    }
-
-    setPlayerData(updatedPlayerData);
-
-    const playerTargetScore = updatedPlayerData[playerIndex].targetScore;
-    if (updatedPlayerData[playerIndex].score >= playerTargetScore) {
-      const winner = { ...updatedPlayerData[playerIndex] };
+    if (action.type === 'foul')
+      showFoulAlert(action, index, next.playerData[index], manual);
+    const winner = next.gameWinner;
+    if (winner) {
       setGameWinner(winner);
       setMatchEndTime(new Date());
       setShowEndGameModal(true);
-      persistGame(
-        gameId,
-        updatedPlayerData,
-        [...actions, newAction],
-        true,
-        winner.id,
-        newTurnStartTime,
-      );
-    } else {
-      persistGame(
-        gameId,
-        updatedPlayerData,
-        [...actions, newAction],
-        false,
-        null,
-        newTurnStartTime,
-      );
     }
-
+    persistGame(gameId, next.playerData, nextActions, !!winner, winner?.id ?? null, turn);
     return { needsBOTInput: false };
   };
 
-  const handleAddSafety = (botsValue?: number) => {
-    if (botsValue === undefined) {
-      return { needsBOTInput: true, action: 'safety' };
-    }
-
-    const newAction: GameAction = {
-      type: 'safety',
-      playerId: playerData[activePlayerIndex].id,
+  const handleAddScore = (_score: number, botsValue?: number) => {
+    if (botsValue === undefined) return { needsBOTInput: true, action: 'newrack' };
+    return commit({
+      type: 'score',
+      playerId: active.id,
+      value: pocketed(ballsOnTable, botsValue),
+      timestamp: new Date(),
+      ballsOnTable: 15,
+    });
+  };
+  const handleAddFoul = (
+    botsValue?: number,
+    foulPenalty?: number,
+    options?: AddFoulOptions,
+  ) => {
+    if (botsValue === undefined) return { needsBOTInput: true, action: 'foul' };
+    const override = playerData.findIndex((p) => p.id === options?.playerIdOverride);
+    const index = override === -1 ? activePlayerIndex : override;
+    const decision = options?.manualConsecutiveDecision;
+    return commit(
+      createFoul(
+        state,
+        actions.length,
+        playerData[index],
+        botsValue,
+        new Date(),
+        foulPenalty,
+        decision,
+      ),
+      index,
+      decision === 'threeFoul',
+    );
+  };
+  const endTurn = (type: 'safety' | 'miss', botsValue?: number) => {
+    if (botsValue === undefined) return { needsBOTInput: true, action: type };
+    return commit({
+      type,
+      playerId: active.id,
       value: 0,
       timestamp: new Date(),
       ballsOnTable: botsValue,
-    };
-
-    if (playerNeedsReBreak === playerData[activePlayerIndex].id) {
-      setPlayerNeedsReBreak(null);
-    }
-
-    const ballsPocketed = Math.max(0, ballsOnTable - botsValue);
-    setBallsOnTable(resolveNextTableState(botsValue));
-    setActions([...actions, newAction]);
-    setIsUndoEnabled(true);
-
-    const nextPlayerIndex = (activePlayerIndex + 1) % playerData.length;
-    const updatedPlayerData = [...playerData];
-
-    updatedPlayerData[activePlayerIndex].safeties += 1;
-    updatedPlayerData[activePlayerIndex].consecutiveFouls = 0;
-
-    const hasScoreActions = actions.some(
-      (action) =>
-        action.type === 'score' && action.playerId === playerData[activePlayerIndex].id,
-    );
-
-    const totalToAdd = hasScoreActions ? ballsPocketed : currentRun + ballsPocketed;
-    updatedPlayerData[activePlayerIndex].score += totalToAdd;
-
-    if (totalToAdd > updatedPlayerData[activePlayerIndex].highRun) {
-      updatedPlayerData[activePlayerIndex].highRun = totalToAdd;
-    }
-
-    setCurrentRun(0);
-
-    if (nextPlayerIndex === 0) {
-      setCurrentInning(currentInning + 1);
-    }
-    updatedPlayerData[nextPlayerIndex].innings += 1;
-    setActivePlayerIndex(nextPlayerIndex);
-    const newTurnStartTime = new Date();
-    setTurnStartTime(newTurnStartTime);
-
-    setPlayerData(updatedPlayerData);
-
-    const playerTargetScore = updatedPlayerData[activePlayerIndex].targetScore;
-    if (updatedPlayerData[activePlayerIndex].score >= playerTargetScore) {
-      const winner = { ...updatedPlayerData[activePlayerIndex] };
-      setGameWinner(winner);
-      setMatchEndTime(new Date());
-      setShowEndGameModal(true);
-      persistGame(
-        gameId,
-        updatedPlayerData,
-        [...actions, newAction],
-        true,
-        winner.id,
-        newTurnStartTime,
-      );
-    } else {
-      persistGame(
-        gameId,
-        updatedPlayerData,
-        [...actions, newAction],
-        false,
-        null,
-        newTurnStartTime,
-      );
-    }
-
-    return { needsBOTInput: false };
+    });
   };
-
-  const handleAddMiss = (botsValue?: number) => {
-    if (botsValue === undefined) {
-      return { needsBOTInput: true, action: 'miss' };
-    }
-
-    const newAction: GameAction = {
-      type: 'miss',
-      playerId: playerData[activePlayerIndex].id,
-      value: 0,
-      timestamp: new Date(),
-      ballsOnTable: botsValue,
-    };
-
-    if (playerNeedsReBreak === playerData[activePlayerIndex].id) {
-      setPlayerNeedsReBreak(null);
-    }
-
-    const ballsPocketed = Math.max(0, ballsOnTable - botsValue);
-    setBallsOnTable(resolveNextTableState(botsValue));
-    setActions([...actions, newAction]);
-    setIsUndoEnabled(true);
-
-    const nextPlayerIndex = (activePlayerIndex + 1) % playerData.length;
-    const updatedPlayerData = [...playerData];
-
-    updatedPlayerData[activePlayerIndex].missedShots += 1;
-    updatedPlayerData[activePlayerIndex].consecutiveFouls = 0;
-
-    const hasScoreActions = actions.some(
-      (action) =>
-        action.type === 'score' && action.playerId === playerData[activePlayerIndex].id,
-    );
-
-    const totalToAdd = hasScoreActions ? ballsPocketed : currentRun + ballsPocketed;
-    updatedPlayerData[activePlayerIndex].score += totalToAdd;
-
-    if (totalToAdd > updatedPlayerData[activePlayerIndex].highRun) {
-      updatedPlayerData[activePlayerIndex].highRun = totalToAdd;
-    }
-
-    setCurrentRun(0);
-
-    if (nextPlayerIndex === 0) {
-      setCurrentInning(currentInning + 1);
-    }
-    updatedPlayerData[nextPlayerIndex].innings += 1;
-    setActivePlayerIndex(nextPlayerIndex);
-    const newTurnStartTime = new Date();
-    setTurnStartTime(newTurnStartTime);
-
-    setPlayerData(updatedPlayerData);
-
-    const playerTargetScore = updatedPlayerData[activePlayerIndex].targetScore;
-    if (updatedPlayerData[activePlayerIndex].score >= playerTargetScore) {
-      const winner = { ...updatedPlayerData[activePlayerIndex] };
-      setGameWinner(winner);
-      setMatchEndTime(new Date());
-      setShowEndGameModal(true);
-      persistGame(
-        gameId,
-        updatedPlayerData,
-        [...actions, newAction],
-        true,
-        winner.id,
-        newTurnStartTime,
-      );
-    } else {
-      persistGame(
-        gameId,
-        updatedPlayerData,
-        [...actions, newAction],
-        false,
-        null,
-        newTurnStartTime,
-      );
-    }
-
-    return { needsBOTInput: false };
-  };
-
   return {
     handleAddScore,
     handleAddFoul,
-    handleAddSafety,
-    handleAddMiss,
+    handleAddMiss: (bots?: number) => endTurn('miss', bots),
+    handleAddSafety: (bots?: number) => endTurn('safety', bots),
   };
 };
