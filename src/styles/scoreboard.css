@@ -326,6 +326,8 @@ html.dark .rc-loading-topbar {
   background: #dc2626;
 }
 .rc-break-btn {
+  min-height: 44px;
+  margin-left: auto;
   flex-shrink: 0;
   font-family: inherit;
   font-size: 12px;
@@ -730,8 +732,9 @@ html.dark .rc-card .rc-score.negative {
     padding: 3px 7px;
     letter-spacing: 0.06em;
   }
+
   .rc-break-btn {
-    font-size: 10px;
+    font-size: 13px;
     padding: 3px 9px;
   }
   .rc-score-block {
@@ -893,6 +896,18 @@ html.dark .rc-card .rc-score.negative {
   }
 }
 
+@media (max-width: 700px) and (orientation: portrait) {
+  .rc-players:has(.rc-break-btn) .rc-card-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 44px;
+  }
+  .rc-break-btn {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
 /* very narrow portrait — trim the score so two cards still fit cleanly */
 @media (max-width: 420px) {
   .rc-score {
@@ -964,8 +979,8 @@ html.dark .rc-card .rc-score.negative {
     font-size: 10px;
     padding: 3px 7px;
   }
+
   .rc-break-btn {
-    margin-left: auto;
     padding: 7px 14px;
     font-size: 12px;
   }

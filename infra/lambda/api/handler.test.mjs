@@ -99,10 +99,13 @@ describe('AWS API handler', () => {
     };
     ddbMock.on(PutCommand).resolves({});
     for (const breakingPlayerId of [1, 0]) {
+      const players = body.players.map((player, i) =>
+        i === breakingPlayerId ? { ...player, pendingOpeningBreak: true } : player,
+      );
       const saved = await handler(
         eventFor(breakingPlayerId ? 'POST /games' : 'PUT /games/{id}', {
           id: body.id,
-          body: { ...body, breakingPlayerId },
+          body: { ...body, players, breakingPlayerId },
         }),
       );
       expect(parseBody(saved).game.breakingPlayerId).toBe(breakingPlayerId);
@@ -114,6 +117,8 @@ describe('AWS API handler', () => {
         await handler(eventFor('GET /games/{id}', { id: body.id })),
       ).game;
       const list = parseBody(await handler(eventFor('GET /games'))).games;
+      expect(detail.players).toEqual(players);
+      expect(list[0].players).toEqual(players);
       expect(list[0].breakingPlayerId).toBe(breakingPlayerId);
       expect(
         replayActions({

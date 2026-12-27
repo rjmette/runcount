@@ -29,8 +29,35 @@ export const GamePersistProvider: React.FC<{
 }> = ({ children, scope = storageScope() }) => {
   const activeKey = scope + ACTIVE_GAME_STORAGE_KEY;
   const settingsKey = scope + GAME_SETTINGS_STORAGE_KEY;
+  const readActiveGame = (repair = false) => {
+    const active = readValidated(activeKey, isValidGameData, null, migrateGameData);
+    // History is written first. An interruption can leave the active slot
+    // pointing at the opening inning after a shot (even one later undone).
+    if (!active?.players.some((player) => player.pendingOpeningBreak === true))
+      return active;
+    const history = readValidated(
+      scope + 'runcount_game_' + active.id,
+      isValidGameData,
+      null,
+    );
+    if (
+      history &&
+      history.id === active.id &&
+      history.owner_id === active.owner_id &&
+      !history.deleted &&
+      !history.conflictOf &&
+      (!history.players.some((player) => player.pendingOpeningBreak === true) ||
+        (active.revision && history.ancestors?.includes(active.revision)) ||
+        (!active.revision && new Date(history.date) > new Date(active.date)))
+    ) {
+      // Restore the revision used by the next conditional active-slot write.
+      if (repair && !history.completed) writeValidated(activeKey, history);
+      return history;
+    }
+    return active;
+  };
   const [hasActiveGame, setHasActiveGame] = useState<boolean>(() => {
-    const storedGame = readValidated(activeKey, isValidGameData, null, migrateGameData);
+    const storedGame = readActiveGame(true);
     if (!storedGame) return false;
     // Clean up if completed
     if (storedGame.completed) {
@@ -47,7 +74,7 @@ export const GamePersistProvider: React.FC<{
   };
 
   const getGameState = (): GameData | null => {
-    const parsedData = readValidated(activeKey, isValidGameData, null, migrateGameData);
+    const parsedData = readActiveGame();
     if (!parsedData) return null;
 
     // Convert string dates back to Date objects (validation already passed)

@@ -24,11 +24,27 @@ test('corrects an earlier turn, syncs, reloads, undoes and replays through Histo
     await route.fulfill({ json: { game, games: game ? [game] : [] } });
   });
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
-  await startNewGame(page);
+  await startNewGame(page, { breakingPlayerIndex: 1 });
+  await expect.poll(() => writes.at(-1)?.breakingPlayerId).toBe(1);
+  const opening = writes.at(-1)!;
+  await click('Change breaker');
+  await click('Alice');
+  await click('Confirm');
+  await expect.poll(() => writes.at(-1)?.breakingPlayerId).toBe(0);
+  expect(writes.at(-1)).toMatchObject({
+    id: opening.id,
+    startTime: opening.startTime,
+    actions: [],
+    players: [{ innings: 1, pendingOpeningBreak: true }, { innings: 0 }],
+  });
+  await page.reload();
   await recordMiss(page, 12);
   await recordMiss(page, 9);
   await expect.poll(() => writes.at(-1)?.actions.length).toBe(2);
   const original = writes.at(-1)!;
+  expect(original.breakingPlayerId).toBe(0);
+  expect(original.actions[0].playerId).toBe(0);
+  expect(original.players[0].pendingOpeningBreak).toBeUndefined();
   const edit = async () => {
     await click('Correct a score');
     await click('Previous entry');

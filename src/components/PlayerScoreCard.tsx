@@ -59,12 +59,8 @@ const PlayerScoreCard: React.FC<PlayerScoreCardProps> = ({
         </h3>
         {isActive && <span className="rc-attable">At table</span>}
         {isActive && !needsReBreak && isInitialBreak && (
-          <button
-            onClick={onBreakClick}
-            className="rc-break-btn"
-            title="Click to change breaking player"
-          >
-            Break
+          <button onClick={onBreakClick} className="rc-break-btn" aria-haspopup="dialog">
+            Change breaker
           </button>
         )}
         {needsReBreak && <span className="rc-chip rebreak">Re-Break</span>}

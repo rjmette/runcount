@@ -1,9 +1,9 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 
+import { useError } from '../../context/ErrorContext';
 import { useGamePersist } from '../../context/GamePersistContext';
 import { persistGameHelper } from '../../hooks/useGameSave';
 import { type GameScoringProps } from '../../types/game';
-import { storageScope } from '../../utils/gameStorage';
 import PlayerScoreCard from '../PlayerScoreCard';
 
 import { GameScoringActions } from './components/GameScoringActions';
@@ -18,6 +18,7 @@ import { useGameScoringHistory } from './hooks/useGameHistory';
 import { useParentStateSync } from './hooks/useParentStateSync';
 import { useScoringPersist, type ScoringPersistGame } from './hooks/useScoringPersist';
 import { useScoringSession } from './hooks/useScoringSession';
+import { hasPendingBreak, openingPlayers, ownsOpeningBreak } from './utils/openingBreak';
 import { replayActions } from './utils/replayActions';
 
 const GameScoring: React.FC<GameScoringProps> = ({
@@ -48,8 +49,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
   const [showInningsModal, setShowInningsModal] = useState(false);
   const [showBreakDialog, setShowBreakDialog] = useState(false);
   const [alertMessage, setAlertMessage] = useState('');
-  const [currentBreakingPlayerId, setCurrentBreakingPlayerId] =
-    useState<number>(breakingPlayerId);
+  const { addError } = useError();
 
   const persistGameRef = useRef<ScoringPersistGame>(async () => {
     /* wired below once session timers are available */
@@ -57,6 +57,8 @@ const GameScoring: React.FC<GameScoringProps> = ({
 
   const {
     saveHead,
+    currentBreakingPlayerId,
+    setCurrentBreakingPlayerId,
     activePlayerIndex,
     setActivePlayerIndex,
     playerData,
@@ -85,7 +87,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
     playerTargetScores,
     gameId,
     setGameId,
-    breakingPlayerId: currentBreakingPlayerId,
+    breakingPlayerId,
     getGameState,
     persistGame: (...args) => {
       void persistGameRef.current(...args);
@@ -158,14 +160,14 @@ const GameScoring: React.FC<GameScoringProps> = ({
     breakingPlayerId: currentBreakingPlayerId,
     actions,
     gameId: gameId || '',
-    persistGame: (gameId, players, actions, completed, winner_id) =>
+    persistGame: (gameId, players, actions, completed, winner_id, turn) =>
       void persistGame(
         gameId,
         players,
         actions,
         completed,
         winner_id,
-        undefined,
+        turn,
         undefined,
         'Failed to update game history in the cloud. Your local history is intact.',
       ),
@@ -289,64 +291,62 @@ const GameScoring: React.FC<GameScoringProps> = ({
     showSummary();
   };
 
-  const handleChangeBreaker = useCallback(
-    (newBreakingPlayerId: number) => {
-      setCurrentBreakingPlayerId(newBreakingPlayerId);
-      setActivePlayerIndex(newBreakingPlayerId);
-      const newTurnStartTime = new Date();
-      setTurnStartTime(newTurnStartTime);
+  const canChangeBreaker =
+    !!gameId &&
+    !matchEndTime &&
+    !gameWinner &&
+    actions.length === 0 &&
+    !showBOTModal &&
+    !showEndGameModal &&
+    !foulFlowState.showBreakPenaltyModal &&
+    hasPendingBreak(saveHead.current, gameId, currentBreakingPlayerId);
 
-      const updatedPlayerData = [...playerData];
-      updatedPlayerData.forEach((player, index) => {
-        if (index === newBreakingPlayerId) {
-          if (player.innings === 0) {
-            player.innings = 1;
-          }
-        } else if (currentInning === 1) {
-          player.innings = 0;
-        }
-      });
-      setPlayerData(updatedPlayerData);
-
-      localStorage.setItem(
-        storageScope(scoringUser) + 'runcount_lastBreakingPlayerId',
-        JSON.stringify(newBreakingPlayerId),
+  const handleChangeBreaker = (breaker: number) => {
+    const head = saveHead.current;
+    if (
+      !canChangeBreaker ||
+      !gameId ||
+      !head ||
+      breaker === currentBreakingPlayerId ||
+      !playerData[breaker]
+    )
+      return;
+    // The local head advances synchronously, before React renders or uploads finish.
+    if (
+      !hasPendingBreak(head, gameId, currentBreakingPlayerId) ||
+      !ownsOpeningBreak(head, getGameState(), scoringUser)
+    ) {
+      addError(
+        'This match changed or could not be saved. Reload before changing the breaker.',
       );
-
-      if (gameId) {
-        void persistGameHelper({
-          backend,
-          user: scoringUser,
-          saveHead,
-          saveGameState,
-          clearGameState,
-          gameId,
-          players: updatedPlayerData,
-          actions,
-          breakingPlayerId: newBreakingPlayerId,
-          completed: false,
-          winner_id: null,
-          matchStartTime: matchStartTime?.toISOString(),
-          turnStartTime: newTurnStartTime.toISOString(),
-        });
-      }
-    },
-    [
-      actions,
-      currentInning,
-      gameId,
-      matchStartTime,
-      scoringUser,
-      saveHead,
+      return;
+    }
+    const next = replayActions({
+      players,
+      playerTargetScores,
+      breakingPlayerId: breaker,
+      actions: [],
+    });
+    const turn = new Date();
+    setCurrentBreakingPlayerId(breaker);
+    setActivePlayerIndex(next.activePlayerIndex, turn);
+    setPlayerData(next.playerData);
+    void persistGameHelper({
       backend,
-      clearGameState,
-      playerData,
+      user: scoringUser,
+      saveHead,
       saveGameState,
-      setActivePlayerIndex,
-      setPlayerData,
-      setTurnStartTime,
-    ],
-  );
+      clearGameState,
+      gameId,
+      players: openingPlayers(next.playerData, breaker),
+      actions: [],
+      breakingPlayerId: breaker,
+      completed: false,
+      winner_id: null,
+      matchStartTime: matchStartTime?.toISOString(),
+      turnStartTime: turn.toISOString(),
+    });
+  };
 
   const rackNumber =
     actions.filter((a) => a.type === 'score' && a.value === 0).length + 1;
@@ -366,7 +366,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
             onShowHistory={() => setShowHistoryModal(true)}
             targetScore={player.targetScore}
             needsReBreak={playerNeedsReBreak === player.id}
-            isInitialBreak={currentInning === 1 && actions.length === 0}
+            isInitialBreak={canChangeBreaker}
             onBreakClick={() => setShowBreakDialog(true)}
           />
         ))}
@@ -446,7 +446,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
         showBOTModal={showBOTModal}
         showAlertModal={showAlertModal}
         showHelpModal={showHelpModal}
-        showBreakDialog={showBreakDialog}
+        showBreakDialog={showBreakDialog && canChangeBreaker}
         showInningsModal={showInningsModal}
         onCloseBreakFoulModal={() => setShowBreakFoulModal(false)}
         onAcceptTable={() => resolveBreakFoul('accept')}

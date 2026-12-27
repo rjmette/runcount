@@ -106,7 +106,10 @@ for (const [device, width, height, breaker] of [
       const start = Date.UTC(2026, 0, 1, 12);
       await page.clock.setFixedTime(start);
       await page.setViewportSize({ width, height });
-      await startNewGame(page, { breakingPlayerIndex: breaker });
+      await startNewGame(page, { breakingPlayerIndex: breaker ? 0 : 1 });
+      await page.getByRole('button', { name: 'Change breaker' }).tap();
+      await page.getByRole('button', { name: players[breaker] }).tap();
+      await page.getByRole('button', { name: 'Confirm' }).tap();
       await checkBoard(page, players[breaker]);
       await page.getByRole('button', { name: 'Foul', exact: true }).tap();
       await page.getByRole('button', { name: /Illegal Break/ }).tap();
@@ -118,8 +121,10 @@ for (const [device, width, height, breaker] of [
       await dismiss.tap();
       const prompt = page.getByRole('heading', { name: 'Foul on the Break' });
       await expect(prompt).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Change breaker' })).toHaveCount(0);
       await page.reload();
       await expect(prompt).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Change breaker' })).toHaveCount(0);
 
       // Separate match and turn start times so a fallback to either clock fails.
       await page.clock.setFixedTime(start + 60000);
@@ -163,3 +168,89 @@ for (const [device, width, height, breaker] of [
     });
   }
 }
+
+for (const breaker of [0, 1] as const) {
+  test(
+    'changes the opening break from player ' + (breaker + 1) + ' until the first event',
+    async ({ page, context }) => {
+      const start = Date.UTC(2026, 0, 1, 12);
+      await page.clock.setFixedTime(start);
+      const names = ['Alice', 'Bob'];
+      const portrait = { width: 375, height: 667 };
+      const landscape = { width: 667, height: 375 };
+      await page.setViewportSize(breaker ? landscape : portrait);
+      await startNewGame(page, { breakingPlayerIndex: breaker, playerOneTarget: 60 });
+      const button = page.getByRole('button', { name: 'Change breaker' });
+      const dialog = page.getByRole('dialog', { name: 'Who breaks?' });
+      const change = async (from: number) => {
+        await checkBoard(page, names[from]);
+        await expect(button).toBeInViewport({ ratio: 1 });
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await button.tap();
+        await expect(
+          dialog.getByRole('button', { name: names[from], pressed: true }),
+        ).toBeVisible();
+        const confirm = dialog.getByRole('button', { name: 'Confirm' });
+        await expect(confirm).toBeDisabled();
+        await dialog.getByRole('button', { name: names[1 - from] }).tap();
+        await expect(confirm).toBeInViewport({ ratio: 1 });
+        await confirm.tap();
+        await checkBoard(page, names[1 - from]);
+      };
+      await button.tap();
+      await dialog.getByRole('button', { name: names[1 - breaker] }).tap();
+      await dialog.getByRole('button', { name: 'Cancel' }).tap();
+      await context.setOffline(true);
+      await page.clock.setFixedTime(start + 30000);
+      await change(breaker);
+      await change(1 - breaker);
+      await change(breaker);
+      await context.setOffline(false);
+      await page.setViewportSize(breaker ? portrait : landscape);
+      await page.clock.setFixedTime(start + 41000);
+      await page.reload();
+      await checkBoard(page, names[1 - breaker]);
+      await expect(page.getByTestId('turn-timer')).toHaveText('00:11');
+      await expect(page.getByText('00:00:41', { exact: true })).toBeVisible();
+      await expect(button).toBeVisible();
+      await score(page, breaker ? 'Safety' : 'Rack', breaker ? 14 : 1);
+      await expect(button).toHaveCount(0);
+      await expect(page.getByTestId('player-score-' + (1 - breaker))).toHaveText(
+        breaker ? '1' : '14',
+      );
+      await page.getByRole('button', { name: 'Undo last action' }).tap();
+      await checkBoard(page, names[1 - breaker]);
+      await expect(button).toHaveCount(0);
+      await page.reload();
+      await checkBoard(page, names[1 - breaker]);
+      await expect(button).toHaveCount(0);
+    },
+  );
+}
+
+test('a stale chooser cannot replace another tab’s first event', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startNewGame(page);
+  await page.getByRole('button', { name: 'Change breaker' }).tap();
+  await page.getByRole('button', { name: 'Bob' }).tap();
+  const stale = await page.evaluate(
+    () => localStorage.getItem('guest:runcount_active_game')!,
+  );
+  const other = await context.newPage();
+  await other.goto('/');
+  await score(other, 'Miss', 14);
+  await page.getByRole('button', { name: 'Confirm' }).tap();
+  await expect(page.getByText(/This match changed/)).toBeVisible();
+  // Simulate interruption between history and active writes.
+  await page.evaluate(
+    (value) => localStorage.setItem('guest:runcount_active_game', value),
+    stale,
+  );
+  await page.reload();
+  await checkBoard(page, 'Bob');
+  await expect(page.getByTestId('player-score-0')).toHaveText('1');
+  await expect(page.getByRole('button', { name: 'Change breaker' })).toHaveCount(0);
+});
