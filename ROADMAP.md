@@ -30,6 +30,8 @@ Make [straight pool (14.1)](README.md) easy to score at the table. Keep turns, f
 
 ## Decisions, dependencies and open questions
 
+**December 27, 2026** — Ryan declined a user-facing practice match, scoring tutorial or demo match. Users want to start real matches directly, so a separate practice flow adds unnecessary complexity. Keep synthetic scoring scenarios for internal developer testing only. Do not propose this feature again unless Ryan reopens the decision.
+
 Which builds should receive final device checks? Repeat affected checks when the candidate changes. Paid Device Farm runs require a cost estimate and explicit approval under [AGENTS.md](AGENTS.md). Public release requires separate approval. Even a docs-only push to main triggers the [web deployment workflow](.github/workflows/deploy.yml).
 
 ## Sources and maintenance
