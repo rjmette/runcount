@@ -76,13 +76,7 @@ export const GameHistoryModal: React.FC<GameHistoryModalProps> = ({
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-2">
-                        {inning.pointsInInning > 0 && inning.endAction.type !== 'foul'
-                          ? inning.pointsInInning
-                          : inning.endAction.type === 'foul'
-                            ? inning.pointsInInning + 1
-                            : 0}
-                      </td>
+                      <td className="px-4 py-2">{inning.run}</td>
                       <td className="px-4 py-2 font-medium text-blue-600 dark:text-blue-400">
                         {inning.currentScore}
                       </td>

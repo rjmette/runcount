@@ -138,3 +138,9 @@ export function applyAction(
     gameWinner: player.score >= player.targetScore ? player : null,
   };
 }
+
+// A rack ends with the break ball or an empty table. Other shots leave at least two.
+export function availableBallCounts(before: number, rack: boolean) {
+  if (rack) return [0, 1];
+  return Array.from({ length: Math.max(2, Math.min(15, before)) - 1 }, (_, i) => i + 2);
+}

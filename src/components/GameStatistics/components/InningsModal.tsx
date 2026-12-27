@@ -5,6 +5,7 @@ import { calculateInningActions } from '../../GameHistory/utils/calculations';
 import { RelativeTime } from '../../shared/RelativeTime';
 
 interface InningsModalProps {
+  children?: React.ReactNode;
   isOpen: boolean;
   onClose: () => void;
   actions: GameAction[];
@@ -12,6 +13,7 @@ interface InningsModalProps {
 }
 
 export const InningsModal: React.FC<InningsModalProps> = ({
+  children,
   isOpen,
   onClose,
   actions,
@@ -27,6 +29,7 @@ export const InningsModal: React.FC<InningsModalProps> = ({
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-xl font-bold">Game Innings</h3>
           <button
+            aria-label="Close innings"
             onClick={onClose}
             className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
           >
@@ -46,6 +49,7 @@ export const InningsModal: React.FC<InningsModalProps> = ({
           </button>
         </div>
 
+        {children}
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
             <thead className="bg-gray-50 dark:bg-gray-700">
@@ -108,11 +112,7 @@ export const InningsModal: React.FC<InningsModalProps> = ({
                               : 'text-gray-600 dark:text-gray-400'
                         }`}
                       >
-                        {inning.pointsInInning > 0 && inning.endAction.type !== 'foul'
-                          ? inning.pointsInInning
-                          : inning.endAction.type === 'foul'
-                            ? inning.pointsInInning + 1
-                            : 0}
+                        {inning.run}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-sm font-medium text-blue-600 dark:text-blue-400">

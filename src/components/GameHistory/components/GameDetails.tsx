@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { type GameData } from '../../../types/game';
+import { ScoreReview } from '../../GameScoring/components/ScoreReview';
 import GameSummary from '../../GameSummary';
 
 interface GameDetailsProps {
@@ -83,6 +84,12 @@ export const GameDetails: React.FC<GameDetailsProps> = ({
       </div>
     </div>
 
+    <ScoreReview
+      key={game.id}
+      players={game.players}
+      actions={game.actions}
+      breaker={game.breakingPlayerId}
+    />
     <GameSummary game={game} context="history" />
   </div>
 );
