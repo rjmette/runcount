@@ -1,7 +1,6 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 
-const MIN_SELECTABLE_BALLS = 2;
-const NEW_RACK_ENDING_VALUES = [0, 1] as const;
+import { availableBallCounts } from '../utils/scoringRules';
 
 interface BallsOnTableModalProps {
   isOpen: boolean;
@@ -29,24 +28,7 @@ export const BallsOnTableModal: React.FC<BallsOnTableModalProps> = ({
   ) {
     console.warn('BallsOnTableModal received negative currentBallsOnTable value');
   }
-  const maxAvailableBalls =
-    currentBallsOnTable < MIN_SELECTABLE_BALLS
-      ? MIN_SELECTABLE_BALLS
-      : currentBallsOnTable;
-
-  const availableValues = useMemo(() => {
-    // Starting a new rack means the shooter cleared the rack — they left either
-    // the break ball (1, the common case) or nothing (0). Turn-ending actions
-    // (miss/safety/foul) never go below two balls.
-    if (isRackAction) {
-      return [...NEW_RACK_ENDING_VALUES];
-    }
-
-    return Array.from(
-      { length: maxAvailableBalls - MIN_SELECTABLE_BALLS + 1 },
-      (_, index) => index + MIN_SELECTABLE_BALLS,
-    );
-  }, [isRackAction, maxAvailableBalls]);
+  const availableValues = availableBallCounts(currentBallsOnTable, isRackAction);
 
   return (
     <div

@@ -119,3 +119,28 @@ describe('calculateInningActions', () => {
     expect(inningActions.map((inning) => inning.inningNumber)).toEqual([1, 1, 1]);
   });
 });
+
+test('ledger separates the run from break and three-foul penalties', () => {
+  const actions = [
+    makeAction({
+      type: 'foul',
+      playerId: 0,
+      value: -2,
+      ballsOnTable: 15,
+      isBreakFoul: true,
+      breakDecision: 'repeat',
+    }),
+    makeAction({ type: 'foul', playerId: 0, value: -1, ballsOnTable: 15, reBreak: true }),
+    makeAction({ type: 'miss', playerId: 0, value: 0, ballsOnTable: 12 }),
+  ];
+  expect(
+    calculateInningActions(actions, makePlayers()).map(({ run, currentScore }) => [
+      run,
+      currentScore,
+    ]),
+  ).toEqual([
+    [0, -2],
+    [0, -18],
+    [3, -15],
+  ]);
+});

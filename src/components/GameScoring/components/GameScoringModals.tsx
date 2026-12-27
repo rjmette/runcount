@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import type { FC, ReactNode } from 'react';
 
 import BreakDialog from '../../BreakDialog';
 import { InningsModal } from '../../GameStatistics/components/InningsModal';
@@ -15,6 +15,7 @@ import type { GameAction, Player } from '../../../types/game';
 import type { BotAction } from '../hooks/useFoulFlow';
 
 interface GameScoringModalsProps {
+  review?: ReactNode;
   playerData: Player[];
   activePlayerIndex: number;
   actions: GameAction[];
@@ -56,6 +57,7 @@ interface GameScoringModalsProps {
 }
 
 export const GameScoringModals: FC<GameScoringModalsProps> = ({
+  review,
   playerData,
   activePlayerIndex,
   actions,
@@ -159,6 +161,8 @@ export const GameScoringModals: FC<GameScoringModalsProps> = ({
       onClose={onCloseInningsModal}
       actions={actions}
       players={playerData}
-    />
+    >
+      {review}
+    </InningsModal>
   </>
 );

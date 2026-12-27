@@ -10,6 +10,7 @@ import { GameScoringActions } from './components/GameScoringActions';
 import { GameScoringModals } from './components/GameScoringModals';
 import { GameScoringToolbar } from './components/GameScoringToolbar';
 import { GameStatusBar } from './components/GameStatusBar';
+import { ScoreReview } from './components/ScoreReview';
 import { useBreakFoulModal } from './hooks/useBreakFoulModal';
 import { useFoulFlow } from './hooks/useFoulFlow';
 import { useGameActions } from './hooks/useGameActions';
@@ -393,6 +394,43 @@ const GameScoring: React.FC<GameScoringProps> = ({
       />
 
       <GameScoringModals
+        review={
+          gameId &&
+          !gameWinner &&
+          !matchEndTime && (
+            <ScoreReview
+              key={gameId}
+              players={playerData}
+              actions={actions}
+              breaker={currentBreakingPlayerId}
+              onApply={(corrected, next) => {
+                setActions(corrected);
+                setPlayerData(next.playerData);
+                // Counts never change the turn. Keep the existing turn clock.
+                if (next.activePlayerIndex !== activePlayerIndex)
+                  setActivePlayerIndex(next.activePlayerIndex);
+                setCurrentInning(next.currentInning);
+                setBallsOnTable(next.ballsOnTable);
+                setCurrentRun(next.currentRun);
+                setPlayerNeedsReBreak(next.playerNeedsReBreak);
+                setIsUndoEnabled(true);
+                setShowInningsModal(false);
+                setGameWinner(next.gameWinner);
+                if (next.gameWinner) {
+                  setMatchEndTime(new Date());
+                  setShowEndGameModal(true);
+                }
+                void persistGame(
+                  gameId,
+                  next.playerData,
+                  corrected,
+                  !!next.gameWinner,
+                  next.gameWinner?.id ?? null,
+                );
+              }}
+            />
+          )
+        }
         playerData={playerData}
         activePlayerIndex={activePlayerIndex}
         actions={actions}
