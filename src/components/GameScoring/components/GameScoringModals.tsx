@@ -148,13 +148,14 @@ export const GameScoringModals: FC<GameScoringModalsProps> = ({
 
     <GameHelpModal isOpen={showHelpModal} onClose={onCloseHelpModal} />
 
-    <BreakDialog
-      isOpen={showBreakDialog}
-      onClose={onCloseBreakDialog}
-      onChangeBreaker={onChangeBreaker}
-      players={players}
-      currentBreakingPlayerId={currentBreakingPlayerId}
-    />
+    {showBreakDialog && (
+      <BreakDialog
+        onClose={onCloseBreakDialog}
+        onChangeBreaker={onChangeBreaker}
+        players={players}
+        currentBreakingPlayerId={currentBreakingPlayerId}
+      />
+    )}
 
     <InningsModal
       isOpen={showInningsModal}

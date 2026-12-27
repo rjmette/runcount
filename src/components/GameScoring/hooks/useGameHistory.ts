@@ -15,10 +15,11 @@ interface UseGameScoringHistoryProps {
     actions: GameAction[],
     completed: boolean,
     winner_id: number | null,
+    turn: Date,
   ) => void;
   setPlayerData: (data: Player[]) => void;
   setActions: (actions: GameAction[]) => void;
-  setActivePlayerIndex: (index: number) => void;
+  setActivePlayerIndex: (index: number, turn: Date) => void;
   setCurrentInning: (inning: number) => void;
   setBallsOnTable: (count: number) => void;
   setCurrentRun: (run: number) => void;
@@ -59,7 +60,8 @@ export const useGameScoringHistory = ({
 
     // Update all state values
     setPlayerData(replayedState.playerData);
-    setActivePlayerIndex(replayedState.activePlayerIndex);
+    const turn = new Date();
+    setActivePlayerIndex(replayedState.activePlayerIndex, turn);
     setCurrentInning(replayedState.currentInning);
     setBallsOnTable(replayedState.ballsOnTable);
     setCurrentRun(replayedState.currentRun);
@@ -72,7 +74,7 @@ export const useGameScoringHistory = ({
     }
 
     // Update game in database
-    persistGame(gameId, replayedState.playerData, previousActions, false, null);
+    persistGame(gameId, replayedState.playerData, previousActions, false, null, turn);
   };
 
   return {

@@ -14,6 +14,8 @@ Make [straight pool (14.1)](README.md) easy to score at the table. Keep turns, f
 
 ## Now
 
+- [#230](https://github.com/rjmette/runcount/issues/230) — Ryan sometimes starts scoring before the lag is decided. Allow changing the opening breaker until the first recorded event, keeping the match clock running. Undo never restores editing. Only new games explicitly saved with a pending break qualify because older empty histories can also mean an undone shot.
+
 - **Validation needed** — Reconcile the [1.0.11 checklist](docs/releases/1.0.11-checklist.md) with the intended SHA and build numbers. Record upgrade, sign-in, offline restart, two-way sync and account isolation results on both platforms. Verify [iPhone design parity and one complete match](https://github.com/rjmette/runcount/issues/146).
 - **Ready** — Remove personal addresses and internal URLs from the [release guide](RELEASING.md) while keeping its instructions usable ([#172](https://github.com/rjmette/runcount/issues/172)).
 

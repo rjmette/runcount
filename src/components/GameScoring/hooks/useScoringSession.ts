@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { type Player, type GameAction, type GameData } from '../../../types/game';
 import { onActiveRecovery } from '../../../utils/gameStorage';
+import { openingPlayers } from '../utils/openingBreak';
 import { replayActions } from '../utils/replayActions';
 
 interface UseScoringSessionProps {
@@ -49,7 +50,7 @@ export const useScoringSession = ({
   getGameState,
   persistGame,
 }: UseScoringSessionProps) => {
-  const [activePlayerIndex, setActivePlayerIndexState] = useState(() => {
+  const [currentBreakingPlayerId, setCurrentBreakingPlayerId] = useState(() => {
     const saved = getGameState();
     if (saved && saved.id === gameId) {
       return getRestoredBreakingPlayerIndex(saved, breakingPlayerId);
@@ -57,9 +58,12 @@ export const useScoringSession = ({
     return breakingPlayerId;
   });
 
-  const setActivePlayerIndex = (index: number) => {
+  const [activePlayerIndex, setActivePlayerIndexState] = useState(
+    currentBreakingPlayerId,
+  );
+  const setActivePlayerIndex = (index: number, turn = new Date()) => {
     setActivePlayerIndexState(index);
-    setTurnStartTime(new Date());
+    setTurnStartTime(turn);
   };
   const [playerData, setPlayerData] = useState<Player[]>([]);
   const [actions, setActions] = useState<GameAction[]>([]);
@@ -136,6 +140,7 @@ export const useScoringSession = ({
         breakingPlayerId,
       );
 
+      setCurrentBreakingPlayerId(restoredBreakingPlayer);
       const replayedState = replayActions({
         players,
         playerTargetScores,
@@ -173,12 +178,22 @@ export const useScoringSession = ({
       setMatchEndTime(null);
       setTurnStartTime(startTime);
 
-      persistGame(newGameId, initialPlayerData, [], false, null, startTime, startTime);
+      persistGame(
+        newGameId,
+        openingPlayers(initialPlayerData, breakingPlayerId),
+        [],
+        false,
+        null,
+        startTime,
+        startTime,
+      );
     }
   }, []);
 
   return {
     saveHead,
+    currentBreakingPlayerId,
+    setCurrentBreakingPlayerId,
     activePlayerIndex,
     setActivePlayerIndex,
     playerData,

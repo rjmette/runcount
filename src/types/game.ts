@@ -2,6 +2,7 @@ import type { AppUser } from './auth';
 import type { GameBackend } from '../backend/types';
 
 export interface Player {
+  pendingOpeningBreak?: boolean;
   id: number;
   name: string;
   score: number;

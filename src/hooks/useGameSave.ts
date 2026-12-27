@@ -159,8 +159,8 @@ export const persistGameHelper = async (options: {
   }
   const savedLocally = writeValidated(gameKey(user, gameId), snapshot);
   const writes = session?.writes ?? {};
+  if (saveHead) saveHead.current = snapshot;
   if (user && saveHead) {
-    saveHead.current = snapshot;
     sessions.set(saveHead, {
       head: snapshot,
       historyRevision: savedLocally ? snapshot.revision : historyRevision,
