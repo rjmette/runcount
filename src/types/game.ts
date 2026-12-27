@@ -21,6 +21,7 @@ export interface GameAction {
   // In-memory actions use Date; persisted/localStorage records use ISO strings.
   timestamp: Date | string;
   ballsOnTable?: number;
+  manualRegular?: boolean; // Explicitly start a new foul sequence
   reBreak?: boolean; // Flag for when a player must re-break after three consecutive fouls
   breakDecision?: 'accept' | 'repeat';
   isBreakFoul?: boolean; // Flag for fouls that occur during the opening break

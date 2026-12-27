@@ -42,7 +42,7 @@ const basePlayers: Player[] = [
 ];
 
 function setup(overrides: Partial<Parameters<typeof useGameActions>[0]> = {}) {
-  let players = JSON.parse(JSON.stringify(basePlayers)) as Player[];
+  const players = JSON.parse(JSON.stringify(basePlayers)) as Player[];
   let actions: GameAction[] = [];
 
   const props = {
@@ -55,7 +55,7 @@ function setup(overrides: Partial<Parameters<typeof useGameActions>[0]> = {}) {
     currentInning: 1,
     persistGame: vi.fn(),
     setPlayerData: (p: Player[]) => {
-      players = p;
+      players.splice(0, players.length, ...p);
     },
     setActions: (a: GameAction[]) => {
       actions = a;

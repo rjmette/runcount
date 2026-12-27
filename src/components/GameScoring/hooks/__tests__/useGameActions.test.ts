@@ -38,12 +38,12 @@ describe('useGameActions', () => {
   });
 
   function setup(overrides: Partial<Parameters<typeof useGameActions>[0]> = {}) {
-    let players = JSON.parse(JSON.stringify(basePlayers)) as Player[];
+    const players = JSON.parse(JSON.stringify(basePlayers)) as Player[];
     let actions: GameAction[] = [];
     let ballsOnTable = 15;
 
     const setPlayerData = (p: Player[]) => {
-      players = p;
+      players.splice(0, players.length, ...p);
     };
     const setActions = (a: GameAction[]) => {
       actions = a;

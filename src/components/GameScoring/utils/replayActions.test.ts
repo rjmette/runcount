@@ -155,3 +155,20 @@ test.each([0, 1])('restores both break choices for breaker %i after undo', (brea
   expect(repeated.playerData[breaker].score).toBe(-1);
   expect(restore(undefined).activePlayerIndex).toBe(breaker);
 });
+
+test('keeps legacy points and table state without optional action metadata', () => {
+  const time = timestamp.toISOString();
+  const state = replay([
+    { type: 'score', playerId: 0, value: 7, timestamp: time },
+    { type: 'foul', playerId: 0, value: -1, timestamp: time },
+    { type: 'miss', playerId: 1, value: 0, timestamp: time },
+  ]);
+  expect(state.playerData[0]).toMatchObject({
+    score: 6,
+    highRun: 7,
+    consecutiveFouls: 1,
+    innings: 2,
+  });
+  expect(state.ballsOnTable).toBe(15);
+  expect(state.activePlayerIndex).toBe(0);
+});

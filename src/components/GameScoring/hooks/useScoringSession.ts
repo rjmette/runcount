@@ -5,7 +5,6 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { type Player, type GameAction, type GameData } from '../../../types/game';
 import { onActiveRecovery } from '../../../utils/gameStorage';
-import { targetForPlayer } from '../../../utils/playerNames';
 import { replayActions } from '../utils/replayActions';
 
 interface UseScoringSessionProps {
@@ -153,18 +152,12 @@ export const useScoringSession = ({
       setPlayerNeedsReBreak(replayedState.playerNeedsReBreak);
       setIsUndoEnabled(savedGameState.actions.length > 0);
     } else {
-      const initialPlayerData: Player[] = players.map((name, index) => ({
-        id: index,
-        name,
-        score: 0,
-        innings: index === breakingPlayerId ? 1 : 0,
-        highRun: 0,
-        fouls: 0,
-        consecutiveFouls: 0,
-        safeties: 0,
-        missedShots: 0,
-        targetScore: targetForPlayer(playerTargetScores, name) || 100,
-      }));
+      const { playerData: initialPlayerData } = replayActions({
+        players,
+        playerTargetScores,
+        breakingPlayerId,
+        actions: [],
+      });
 
       setPlayerData(initialPlayerData);
       const newGameId = uuidv4();

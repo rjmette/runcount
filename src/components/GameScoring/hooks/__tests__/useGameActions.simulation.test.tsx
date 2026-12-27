@@ -3,7 +3,9 @@ import { useRef, useState } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 
+import { replayActions } from '../../utils/replayActions';
 import { useGameActions } from '../useGameActions';
+import { useGameScoringHistory } from '../useGameHistory';
 
 import type { GameAction, Player } from '../../../../types/game';
 import type { Mock } from 'vitest';
@@ -25,6 +27,7 @@ interface SimulationState {
 }
 
 interface SimulationHarness {
+  handleUndoLastAction: () => void;
   handleAddScore: ReturnType<typeof useGameActions>['handleAddScore'];
   handleAddFoul: ReturnType<typeof useGameActions>['handleAddFoul'];
   handleAddSafety: ReturnType<typeof useGameActions>['handleAddSafety'];
@@ -103,9 +106,20 @@ const chooseBallsRemaining = (
   return Math.max(0, ballsOnTable - Math.min(pocketed, ballsOnTable));
 };
 
-const useSimulationHarness = (): SimulationHarness => {
-  const [playerData, setPlayerData] = useState<Player[]>(() => createPlayers());
-  const [activePlayerIndex, setActivePlayerIndex] = useState(0);
+const settings = (breakingPlayerId: number) => ({
+  players: ['Alice', 'Bob'],
+  playerTargetScores: { Alice: targetScore, Bob: targetScore },
+  breakingPlayerId,
+});
+
+const useSimulationHarness = (breaker = 0): SimulationHarness => {
+  const [playerData, setPlayerData] = useState<Player[]>(() =>
+    createPlayers().map((player) => ({
+      ...player,
+      innings: player.id === breaker ? 1 : 0,
+    })),
+  );
+  const [activePlayerIndex, setActivePlayerIndex] = useState(breaker);
   const [currentRun, setCurrentRun] = useState(0);
   const [ballsOnTable, setBallsOnTable] = useState(15);
   const [actions, setActions] = useState<GameAction[]>([]);
@@ -145,7 +159,22 @@ const useSimulationHarness = (): SimulationHarness => {
     setMatchEndTime,
   });
 
+  const { handleUndoLastAction } = useGameScoringHistory({
+    ...settings(breaker),
+    actions,
+    gameId: 'simulation-game',
+    persistGame,
+    setPlayerData,
+    setActions,
+    setActivePlayerIndex,
+    setCurrentInning,
+    setBallsOnTable,
+    setCurrentRun,
+    setPlayerNeedsReBreak,
+    setIsUndoEnabled,
+  });
   return {
+    handleUndoLastAction,
     ...handlers,
     persistGame,
     state: {
@@ -269,4 +298,62 @@ describe('useGameActions generated simulations', () => {
       assertSimulationInvariants(result.current);
     }
   }, 15000);
+});
+
+describe.each([0, 1])('live and restored scoring for breaker %i', (breaker) => {
+  test('agrees after every save, including undo, overrides, re-break and victory', () => {
+    const { result } = renderHook(() => useSimulationHarness(breaker));
+    const step = (play: (game: SimulationHarness) => void) => {
+      act(() => {
+        play(result.current);
+      });
+      const { state, persistGame } = result.current;
+      const [, players, actions, completed, winnerId] = persistGame.mock.lastCall!;
+      expect(players).toEqual(state.playerData);
+      expect(actions).toEqual(state.actions);
+      const restored = replayActions({
+        ...settings(breaker),
+        actions: JSON.parse(JSON.stringify(actions)),
+      });
+      expect(state).toMatchObject(restored);
+      expect(completed).toBe(!!restored.gameWinner);
+      expect(winnerId).toBe(restored.gameWinner?.id ?? null);
+      return state.playerData[breaker];
+    };
+    step((game) => game.handleAddScore(0, 1));
+    const firstSave = result.current.persistGame.mock.lastCall![1];
+    expect(step((game) => game.handleAddSafety(12))).toMatchObject({
+      score: 17,
+      highRun: 17,
+    });
+    expect(firstSave[breaker].score).toBe(14);
+    const pass = (game: SimulationHarness) => game.handleAddMiss(12);
+    const foul = (game: SimulationHarness) => game.handleAddFoul(12);
+    step(pass);
+    step(foul);
+    step(pass);
+    step(foul);
+    step(pass);
+    expect(
+      step((game) =>
+        game.handleAddFoul(12, undefined, { manualConsecutiveDecision: 'regular' }),
+      ),
+    ).toMatchObject({ score: 14, consecutiveFouls: 1 });
+    expect(step((game) => game.handleUndoLastAction())).toMatchObject({
+      score: 15,
+      consecutiveFouls: 2,
+    });
+    expect(step(foul)).toMatchObject({ score: -1, consecutiveFouls: 0 });
+    expect(result.current.state.playerNeedsReBreak).toBe(breaker);
+    expect(step((game) => game.handleAddScore(0, 0)).score).toBe(14);
+    step((game) => game.handleUndoLastAction());
+    expect(result.current.state.playerNeedsReBreak).toBe(breaker);
+    step((game) => game.handleAddScore(0, 0));
+    step((game) => game.handleAddScore(0, 1));
+    expect(step((game) => game.handleAddMiss(3))).toMatchObject({
+      score: 40,
+      highRun: 41,
+    });
+    expect(result.current.state.gameWinner?.id).toBe(breaker);
+  });
 });

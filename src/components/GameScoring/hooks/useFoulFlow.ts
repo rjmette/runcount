@@ -1,5 +1,7 @@
 import { useReducer, useCallback } from 'react';
 
+import { isBreakShot as checkBreak, isThirdFoul } from '../utils/scoringRules';
+
 import type { Player } from '../../../types/game';
 
 export type BotAction = 'newrack' | 'foul' | 'safety' | 'miss' | null;
@@ -101,9 +103,12 @@ export const useFoulFlow = ({
     initialFoulFlowState,
   );
 
-  const isBreakShot =
-    (actions.length === 0 && currentInning === 1) ||
-    playerNeedsReBreak === playerData[activePlayerIndex]?.id;
+  const isBreakShot = checkBreak(
+    actions.length,
+    currentInning,
+    playerNeedsReBreak,
+    playerData[activePlayerIndex]?.id,
+  );
 
   const resetBotActionState = useCallback(() => {
     dispatchFoulFlow({ type: 'reset' });
@@ -169,23 +174,19 @@ export const useFoulFlow = ({
     (botsValue: number) => {
       setShowBOTModal(false);
 
-      const isBreakShotContext =
-        (actions.length === 0 && currentInning === 1) ||
-        playerNeedsReBreak === playerData[activePlayerIndex]?.id;
-
       const { botAction, selectedBreakPenalty } = foulFlowState;
 
       if (botAction === 'newrack') {
         handleAddScore(0, botsValue);
         resetBotActionState();
       } else if (botAction === 'foul') {
-        const hasInterveningLegalShot = Math.max(0, ballsOnTable - botsValue) > 0;
-
         if (
-          !isBreakShotContext &&
-          !hasInterveningLegalShot &&
-          playerData[activePlayerIndex]?.consecutiveFouls !== undefined &&
-          playerData[activePlayerIndex].consecutiveFouls >= 2
+          !isBreakShot &&
+          isThirdFoul(
+            playerData[activePlayerIndex]?.consecutiveFouls,
+            ballsOnTable,
+            botsValue,
+          )
         ) {
           dispatchFoulFlow({
             type: 'openConsecutivePenalty',
@@ -206,9 +207,8 @@ export const useFoulFlow = ({
       }
     },
     [
-      actions.length,
+      isBreakShot,
       ballsOnTable,
-      currentInning,
       foulFlowState,
       handleAddFoul,
       handleAddMiss,
@@ -216,7 +216,6 @@ export const useFoulFlow = ({
       handleAddScore,
       playerData,
       activePlayerIndex,
-      playerNeedsReBreak,
       resetBotActionState,
       setShowBOTModal,
     ],
