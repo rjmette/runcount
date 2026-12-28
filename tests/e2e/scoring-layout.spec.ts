@@ -254,3 +254,98 @@ test('a stale chooser cannot replace another tab’s first event', async ({
   await expect(page.getByTestId('player-score-0')).toHaveText('1');
   await expect(page.getByRole('button', { name: 'Change breaker' })).toHaveCount(0);
 });
+
+test('tablet landscape keeps the full toolbar tappable as browser height changes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'runcount.auth.mock-user',
+      JSON.stringify({
+        id: 'mock-user-1',
+        email: 'pool'.repeat(15) + '@' + 'example'.repeat(8) + '.test',
+      }),
+    ),
+  );
+  await page.route('https://api.example.test/**', (route) =>
+    route.fulfill({ json: { games: [] } }),
+  );
+  await startNewGame(page);
+  await score(page, 'Miss', 12);
+  await page.addStyleTag({
+    content:
+      ':root { --safe-area-inset-top:24px; --safe-area-inset-bottom:20px; --safe-area-inset-left:16px; --safe-area-inset-right:16px; }',
+  });
+  const undo = page.getByRole('button', { name: 'Undo last action' });
+  for (const [width, height] of [
+    [1024, 768],
+    [1180, 820],
+    [1024, 640],
+    [1024, 560],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await checkBoard(page, 'Bob');
+
+    await expect(page.getByTestId('player-score-0')).toHaveText('3');
+    await expect(page.getByTestId('turn-timer')).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(() => [scrollX, scrollY, document.documentElement.scrollWidth]),
+    ).toEqual([0, 0, width]);
+    const header = await page.getByRole('banner').boundingBox();
+    expect(header!.height).toBeLessThanOrEqual(56);
+    for (const name of [
+      'Open profile menu',
+      'Innings',
+      'Undo last action',
+      'End Game',
+      'Show help',
+    ]) {
+      const button = page.getByRole('button', { name, exact: true });
+      await expect(button).toBeEnabled();
+      const rect = await button.evaluate((el) => {
+        const { left, top, right, bottom, width, height } = el.getBoundingClientRect();
+        const x = left + width / 2;
+        return {
+          left,
+          top,
+          right,
+          bottom,
+          width,
+          height,
+          clear: [top + 3, top + height / 2, bottom - 3].every((y) =>
+            el.contains(document.elementFromPoint(x, y)),
+          ),
+        };
+      });
+      expect(rect.left).toBeGreaterThanOrEqual(16);
+      expect(rect.right).toBeLessThanOrEqual(width - 16);
+      expect(rect.top).toBeGreaterThanOrEqual(24);
+      expect(rect.bottom).toBeLessThanOrEqual(height - 20);
+      expect(rect.width).toBeGreaterThanOrEqual(44);
+      expect(rect.height).toBeGreaterThanOrEqual(44);
+      expect(rect.clear).toBe(true);
+    }
+  }
+  // Exercise the native stylesheet's fixed toolbar override without a native bridge.
+  await page
+    .locator('[data-scoring]')
+    .evaluate((el) => el.setAttribute('data-native', 'true'));
+
+  await expect(page.locator('.rc-toolbar')).toHaveCSS('position', 'static');
+  await expect(undo).toBeInViewport({ ratio: 1 });
+  const box = await undo.boundingBox();
+  await page.touchscreen.tap(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await checkBoard(page, 'Alice');
+  await expect(page.getByTestId('player-score-0')).toHaveText('0');
+  await page.setViewportSize({ width: 1024, height: 280 });
+  const end = page.getByRole('button', { name: 'End Game', exact: true });
+  await expect(end).not.toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(end).toBeInViewport({ ratio: 1 });
+  await page
+    .locator('[data-scoring]')
+    .evaluate((el) => el.removeAttribute('data-native'));
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await checkBoard(page, 'Alice');
+});
