@@ -14,6 +14,8 @@ Make [straight pool (14.1)](README.md) easy to score at the table. Keep turns, f
 
 ## Now
 
+- [#234](https://github.com/rjmette/runcount/issues/234) — Show both cumulative scores in completed summaries and History. Count changes between outright leaders across ties and highlight each player’s longest completed runs. Use recorded replay entries only and explain when the result cannot be verified.
+
 - [#232](https://github.com/rjmette/runcount/issues/232) — Keep both scores and every scoring and utility button in view in iPad landscape as browser height changes. Use a compact header and respect safe areas. Physical iPad acceptance remains open after browser testing.
 
 - [#230](https://github.com/rjmette/runcount/issues/230) — Ryan sometimes starts scoring before the lag is decided. Allow changing the opening breaker until the first recorded event, keeping the match clock running. Undo never restores editing. Only new games explicitly saved with a pending break qualify because older empty histories can also mean an undone shot.

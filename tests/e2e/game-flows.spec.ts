@@ -104,6 +104,16 @@ test.describe('Straight pool core flows', () => {
 
     await expect(page.getByTestId('player-score-0')).toHaveText('-4');
     await expect(page.getByTestId('player-card').first()).toContainText('Re-Break');
+    const end = page.getByRole('button', { name: 'End Game', exact: true });
+    await end.first().click();
+    await end.last().click();
+    const chart = page.getByRole('region', { name: 'Score progression' });
+    await expect(chart).toContainText('Alice -4');
+    await page.context().setOffline(true);
+    await expect(chart).toContainText('1 lead change');
+    await chart.getByRole('button', { name: /Bob takes lead/ }).click();
+    await expect(chart).toContainText('Bob leads');
+    await expect(page.getByRole('button', { name: 'History' })).toHaveCount(0);
   });
 
   test('completes a game and returns to setup after viewing statistics', async ({
