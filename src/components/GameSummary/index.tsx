@@ -14,6 +14,7 @@ import { GameSummaryHeader } from './GameSummaryHeader';
 import { HeadlineTiles } from './HeadlineTiles';
 import { sortByWinnerFirst, tooltipContent } from './metrics';
 import { ScoreCards } from './ScoreCards';
+import { ScoreProgression } from './ScoreProgression';
 import { StatLedger } from './StatLedger';
 
 import type { PlayerStats } from '../shared/types';
@@ -83,6 +84,8 @@ export const GameSummary: React.FC<GameSummaryProps> = ({
       <ScoreCards players={sortedPlayers} winnerId={game.winner_id} />
 
       <HeadlineTiles players={sortedPlayers} statsById={statsById} />
+
+      {game.completed && <ScoreProgression key={game.id} game={game} />}
 
       <StatLedger
         players={sortedPlayers}

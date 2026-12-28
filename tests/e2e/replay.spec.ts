@@ -84,9 +84,23 @@ test('corrects an earlier turn, syncs, reloads, undoes and replays through Histo
   await click('End Game');
   await page.getByRole('button', { name: 'End Game', exact: true }).last().click();
   await expect(page.getByTestId('game-summary-panel')).toBeVisible();
+  const chart = page.getByRole('region', { name: 'Score progression' });
+  await expect(chart).toContainText('Alice 5');
+  await expect(chart).toContainText('Bob 2');
   await click('Game Summary');
   await page.getByRole('button', { name: /View game from/ }).click();
   const count = writes.length;
+  for (const width of [375, 1024]) {
+    await page.setViewportSize({ width, height: 768 });
+    await expect(chart).toBeVisible();
+    await expect
+      .poll(() => chart.evaluate((el) => el.scrollWidth <= el.clientWidth))
+      .toBe(true);
+  }
+  await chart.getByRole('button', { name: /Alice best run 4/ }).click();
+  await expect(chart).toContainText('Alice 4');
+  await chart.getByLabel('Inspect scoring entry').selectOption('0');
+  await expect(chart).toContainText('Alice 0');
   await click('Replay game');
   const replay = page.getByRole('region', { name: 'Game replay' });
   await expect(replay).toContainText('Alice 4');
