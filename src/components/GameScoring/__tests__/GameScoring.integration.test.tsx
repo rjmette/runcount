@@ -30,6 +30,7 @@ vi.mock('../../../context/GamePersistContext', async () => {
 
 const backend = {
   saveGame: vi.fn(async () => undefined),
+  deleteGame: vi.fn(async () => undefined),
 } as any;
 
 describe('GameScoring integration', () => {
@@ -38,7 +39,7 @@ describe('GameScoring integration', () => {
     localStorage.clear();
   });
 
-  test('opens the device copy in the summary when a stale tab finishes', async () => {
+  const renderSignedIn = () => {
     const user = { id: 'scorer' };
     const setGameId = vi.fn();
     const finishGame = vi.fn();
@@ -66,10 +67,48 @@ describe('GameScoring integration', () => {
     const { rerender } = render(scoring(null));
     const [original] = deviceGames(user);
     rerender(scoring(original.id));
+    return { original, user, finishGame, setGameId };
+  };
+
+  test('keeps the current snapshot on offline failure and retries only its deletion', async () => {
+    backend.deleteGame.mockRejectedValueOnce(new Error('offline'));
+    const { original, user, finishGame } = renderSignedIn();
+    const past = { ...original, id: 'past', completed: true };
+    writeValidated(gameKey(user, past.id), past);
+    const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+    await click('End Game');
+    await click('Discard Game');
+    expect(backend.deleteGame).not.toHaveBeenCalled();
+    await click('Discard Game');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Couldn’t confirm removal',
+    );
+    expect(finishGame).not.toHaveBeenCalled();
+    expect(deviceGames(user)).toContainEqual(original);
+    await click('Discard Game');
+    await waitFor(() => expect(finishGame).toHaveBeenCalledWith('setup'));
+    expect(backend.deleteGame.mock.calls).toEqual([[original.id], [original.id]]);
+    expect(deviceGames(user)).toEqual([past]);
+  });
+
+  test('refuses to discard a newer version from another tab', async () => {
+    const { original, user, finishGame } = renderSignedIn();
+    const newer = { ...original, revision: 'other-tab' };
+    writeValidated(gameKey(user, original.id), newer);
+    for (const name of ['End Game', 'Discard Game', 'Discard Game'])
+      await userEvent.click(screen.getByRole('button', { name }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This game changed');
+    expect(backend.deleteGame).not.toHaveBeenCalled();
+    expect(finishGame).not.toHaveBeenCalled();
+    expect(deviceGames(user)).toEqual([newer]);
+  });
+
+  test('opens the device copy in the summary when a stale tab finishes', async () => {
+    const { original, user, finishGame, setGameId } = renderSignedIn();
     writeValidated(gameKey(user, original.id), { ...original, revision: 'other-tab' });
 
     await userEvent.click(screen.getByRole('button', { name: 'End Game' }));
-    await userEvent.click(screen.getAllByRole('button', { name: 'End Game' }).at(-1)!);
+    await userEvent.click(screen.getByRole('button', { name: 'Save to History' }));
 
     const draft = deviceGames(user).find((game) => game.conflictOf === original.id);
     expect(draft?.completed).toBe(true);

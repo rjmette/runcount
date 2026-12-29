@@ -1,9 +1,13 @@
 import React, { useState, useRef } from 'react';
 
+import { deleteSnapshot, pendingWrite } from '../../backend/gameWrites';
 import { useError } from '../../context/ErrorContext';
 import { useGamePersist } from '../../context/GamePersistContext';
 import { persistGameHelper } from '../../hooks/useGameSave';
 import { type GameScoringProps } from '../../types/game';
+import { gameKey, activeKey } from '../../utils/gameStorage';
+import { isValidGameData } from '../../utils/gameValidation';
+import { readValidated } from '../../utils/storage';
 import PlayerScoreCard from '../PlayerScoreCard';
 
 import { GameScoringActions } from './components/GameScoringActions';
@@ -254,7 +258,47 @@ const GameScoring: React.FC<GameScoringProps> = ({
     // until navigation so all edits in this tab stay on the same draft.
     const saved = saveHead.current;
     if (saved?.conflictOf && saved.conflictOf === gameId) setGameId(saved.id);
-    finishGame();
+    finishGame('summary');
+  };
+
+  const handleDiscard = async () => {
+    // A retry may move an imported game to a new ID. Recheck the live head
+    // after that write settles, even if the upload failed.
+    if (gameId && scoringUser)
+      await pendingWrite(scoringUser, gameId)?.catch(() => undefined);
+    const head = saveHead.current;
+    if (
+      !head ||
+      head.owner_id !== scoringUser?.id ||
+      (head.conflictOf ?? head.id) !== gameId
+    )
+      return false;
+
+    // A stale tab may be scoring a device-only draft of a different cloud game.
+    const id = head.id;
+    const key = gameKey(scoringUser, id);
+    const stored = readValidated(key, isValidGameData, null);
+    if (
+      stored &&
+      (stored.id !== id ||
+        stored.owner_id !== head.owner_id ||
+        stored.revision !== head.revision ||
+        new Date(stored.date).getTime() !== new Date(head.date).getTime())
+    )
+      return false;
+    if (scoringUser && !head.conflictOf) await deleteSnapshot(backend, scoringUser, id);
+    else localStorage.removeItem(key);
+    if (localStorage.getItem(key) !== null) throw new Error('History still present');
+
+    // A different game may have taken the active slot during the upload.
+    const active = getGameState();
+    if (active?.id === id && active.owner_id === scoringUser?.id) {
+      clearGameState();
+      if (localStorage.getItem(activeKey(scoringUser)) !== null)
+        throw new Error('Active game still present');
+    }
+    finishGame('setup');
+    return true;
   };
 
   const handleEndGame = (winnerId: number | null) => {
@@ -457,6 +501,7 @@ const GameScoring: React.FC<GameScoringProps> = ({
         onCancelConsecutivePenalty={handleCancelConsecutivePenalty}
         onCloseEndGameModal={() => setShowEndGameModal(false)}
         onEndGame={handleEndGame}
+        onDiscard={handleDiscard}
         onCloseBOTModal={() => setShowBOTModal(false)}
         onBOTSubmit={handleBOTSubmit}
         onCloseAlertModal={() => setShowAlertModal(false)}

@@ -74,7 +74,7 @@ export interface GameScoringProps {
   playerTargetScores: Record<string, number>;
   gameId: string | null;
   setGameId: (id: string) => void;
-  finishGame: () => void;
+  finishGame: (destination: 'summary' | 'setup') => void;
   backend: GameBackend;
   user?: AppUser | null;
   breakingPlayerId?: number;

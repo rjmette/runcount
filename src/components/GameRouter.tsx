@@ -127,7 +127,9 @@ export const GameRouter: FC<GameRouterProps> = ({
           playerTargetScores={playerTargetScores}
           gameId={gameId}
           setGameId={setGameId}
-          finishGame={onFinishGame}
+          finishGame={(destination) =>
+            destination === 'setup' ? onStartNewGame() : onFinishGame()
+          }
           backend={backend}
           user={user}
           breakingPlayerId={breakingPlayerId}

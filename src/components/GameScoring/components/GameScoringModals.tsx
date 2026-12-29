@@ -46,6 +46,7 @@ interface GameScoringModalsProps {
   onSelectConsecutivePenalty: (penalty: 'regular' | 'threeFoul') => void;
   onCancelConsecutivePenalty: () => void;
   onCloseEndGameModal: () => void;
+  onDiscard: () => Promise<boolean>;
   onEndGame: (winnerId: number | null) => void;
   onCloseBOTModal: () => void;
   onBOTSubmit: (botsValue: number) => void;
@@ -83,6 +84,7 @@ export const GameScoringModals: FC<GameScoringModalsProps> = ({
   onSelectConsecutivePenalty,
   onCancelConsecutivePenalty,
   onCloseEndGameModal,
+  onDiscard,
   onEndGame,
   onCloseBOTModal,
   onBOTSubmit,
@@ -122,15 +124,17 @@ export const GameScoringModals: FC<GameScoringModalsProps> = ({
       </>
     )}
 
-    <EndGameModal
-      isOpen={showEndGameModal}
-      gameWinner={gameWinner}
-      playerData={playerData}
-      currentInning={currentInning}
-      actions={actions}
-      onClose={onCloseEndGameModal}
-      onEndGame={onEndGame}
-    />
+    {showEndGameModal && (
+      <EndGameModal
+        gameWinner={gameWinner}
+        playerData={playerData}
+        currentInning={currentInning}
+        actions={actions}
+        onClose={onCloseEndGameModal}
+        onDiscard={onDiscard}
+        onEndGame={onEndGame}
+      />
+    )}
 
     <BallsOnTableModal
       isOpen={showBOTModal}

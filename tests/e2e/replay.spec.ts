@@ -82,7 +82,7 @@ test('corrects an earlier turn, syncs, reloads, undoes and replays through Histo
   await recordMiss(page, 9);
   await recordMiss(page, 8);
   await click('End Game');
-  await page.getByRole('button', { name: 'End Game', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Save to History' }).click();
   await expect(page.getByTestId('game-summary-panel')).toBeVisible();
   const chart = page.getByRole('region', { name: 'Score progression' });
   await expect(chart).toContainText('Alice 5');
