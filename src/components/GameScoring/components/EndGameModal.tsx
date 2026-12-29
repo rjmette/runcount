@@ -1,10 +1,10 @@
-import React, { memo, useMemo } from 'react';
+import React, { memo, useMemo, useRef, useEffect, useState } from 'react';
 
 import { type Player, type GameAction } from '../../../types/game';
 import { calculateGameDuration } from '../utils/calculations';
 
 interface EndGameModalProps {
-  isOpen: boolean;
+  onDiscard: () => Promise<boolean>;
   gameWinner: Player | null;
   playerData: Player[];
   currentInning: number;
@@ -14,7 +14,7 @@ interface EndGameModalProps {
 }
 
 export const EndGameModal: React.FC<EndGameModalProps> = memo(
-  ({ isOpen, gameWinner, playerData, currentInning, actions, onClose, onEndGame }) => {
+  ({ onDiscard, gameWinner, playerData, currentInning, actions, onClose, onEndGame }) => {
     // Memoize expensive calculations
     const { gameDuration, isGameCompleted, highestRun } = useMemo(() => {
       const duration = calculateGameDuration(actions);
@@ -23,11 +23,89 @@ export const EndGameModal: React.FC<EndGameModalProps> = memo(
       return { gameDuration: duration, isGameCompleted: completed, highestRun: maxRun };
     }, [actions, gameWinner, playerData]);
 
-    if (!isOpen) return null;
+    const dialog = useRef<HTMLDialogElement>(null);
+    const cancel = useRef<HTMLButtonElement>(null);
+    const discard = useRef<HTMLButtonElement>(null);
+    const [step, setStep] = useState<
+      'choices' | 'confirm' | 'busy' | 'error' | 'changed'
+    >('choices');
+    const busy = step === 'busy';
+    const confirming = step !== 'choices';
+
+    useEffect(() => {
+      const node = dialog.current!;
+      node.showModal();
+      return () => node.close();
+    }, []);
+
+    const back = () => {
+      if (busy) return;
+      if (!confirming) return onClose();
+      setStep('choices');
+      requestAnimationFrame(() => discard.current?.focus());
+    };
+
+    useEffect(() => {
+      if (confirming) cancel.current?.focus();
+    }, [confirming]);
 
     return (
-      <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-2 sm:p-4">
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-sm sm:max-w-lg w-full relative max-h-[90vh] flex flex-col overflow-hidden">
+      <dialog
+        ref={dialog}
+        aria-label={confirming ? 'Discard game?' : 'End game'}
+        onCancel={(event) => {
+          event.preventDefault();
+          back();
+        }}
+        className="m-auto w-[94vw] max-w-sm sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-white dark:bg-gray-800 dark:text-white shadow-2xl backdrop:bg-black/60 [overflow-wrap:anywhere]"
+      >
+        {confirming && (
+          <div className="p-5">
+            <h2 className="text-xl font-bold">Discard game?</h2>
+            <p className="my-3">
+              Discarding removes this game and its autosaved copy from history and stats.
+              You can’t undo this.
+            </p>
+            {step === 'changed' && (
+              <p role="alert" className="mb-3 text-red-700 dark:text-red-300">
+                This game changed. Reload to review the latest version before discarding.
+              </p>
+            )}
+            {step === 'error' && (
+              <p role="alert" className="mb-3 text-red-700 dark:text-red-300">
+                Couldn’t confirm removal. Check your connection and device storage, then
+                try again.
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                ref={cancel}
+                disabled={busy}
+                onClick={back}
+                className="min-h-12 rounded-lg border"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className="min-h-12 rounded-lg bg-red-700 text-white font-semibold disabled:opacity-60"
+                onClick={async () => {
+                  setStep('busy');
+                  try {
+                    if (!(await onDiscard())) setStep('changed');
+                  } catch {
+                    setStep('error');
+                  }
+                }}
+              >
+                {busy ? 'Discarding…' : 'Discard Game'}
+              </button>
+            </div>
+          </div>
+        )}
+        <div hidden={confirming}>
           {/* Close button */}
           <button
             onClick={onClose}
@@ -79,7 +157,7 @@ export const EndGameModal: React.FC<EndGameModalProps> = memo(
           </div>
 
           {/* Scrollable body: stats + player results */}
-          <div className="flex-1 overflow-y-auto">
+          <div>
             {/* Game Overview */}
             <div className="p-3 sm:p-4 bg-gray-50 dark:bg-gray-700">
               <div className="grid grid-cols-3 gap-2 sm:gap-4 text-center">
@@ -178,11 +256,28 @@ export const EndGameModal: React.FC<EndGameModalProps> = memo(
               type="submit"
               className="w-full py-2.5 sm:py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors text-sm sm:text-base"
             >
-              {isGameCompleted ? 'Continue' : 'End Game'}
+              {isGameCompleted ? 'Continue' : 'Save to History'}
             </button>
+            <div className="grid grid-cols-2 gap-2 mt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-11 rounded-lg border font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                ref={discard}
+                onClick={() => setStep('confirm')}
+                className="min-h-11 rounded-lg font-medium text-red-700 dark:text-red-300 hover:underline"
+              >
+                Discard Game
+              </button>
+            </div>
           </form>
         </div>
-      </div>
+      </dialog>
     );
   },
 );

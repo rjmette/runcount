@@ -106,7 +106,7 @@ test.describe('Straight pool core flows', () => {
     await expect(page.getByTestId('player-card').first()).toContainText('Re-Break');
     const end = page.getByRole('button', { name: 'End Game', exact: true });
     await end.first().click();
-    await end.last().click();
+    await page.getByRole('button', { name: 'Save to History' }).click();
     const chart = page.getByRole('region', { name: 'Score progression' });
     await expect(chart).toContainText('Alice -4');
     await page.context().setOffline(true);
@@ -122,20 +122,8 @@ test.describe('Straight pool core flows', () => {
     await startNewGame(page, { playerOneTarget: 30, playerTwoTarget: 30 });
 
     await completeRack(page, 1);
-    // The scoring screen utility row has an "End Game" button that opens the
-    // confirm modal, which itself has an "End Game" confirm button — `.first()`
-    // targets the row button.
-    await page
-      .getByRole('button', { name: /^End Game$/ })
-      .first()
-      .click();
-    await expect(page.getByRole('heading', { name: 'End Game?' })).toBeVisible();
-
-    // Now the modal is open, click the modal's confirm button (last match).
-    await page
-      .getByRole('button', { name: /^End Game$/ })
-      .last()
-      .click();
+    await page.getByRole('button', { name: 'End Game' }).click();
+    await page.getByRole('button', { name: 'Save to History' }).click();
 
     // Stats screen uses a "Game Result" kicker + contextual headline rather
     // than a generic "Game Statistics" heading.

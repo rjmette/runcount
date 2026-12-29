@@ -77,3 +77,11 @@ if (typeof window !== 'undefined') {
     sessionStorageShim,
   );
 }
+
+// jsdom doesn't implement the dialog methods. Browser tests cover focus and Escape.
+HTMLDialogElement.prototype.showModal ??= function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function () {
+  this.open = false;
+};

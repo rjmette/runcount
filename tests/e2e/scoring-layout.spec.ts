@@ -163,7 +163,7 @@ for (const [device, width, height, breaker] of [
       await checkDecision();
       await page.getByRole('button', { name: 'End Game', exact: true }).tap();
       await expect(page.getByRole('heading', { name: 'End Game?' })).toBeVisible();
-      await page.getByRole('button', { name: 'End Game', exact: true }).last().tap();
+      await page.getByRole('button', { name: 'Save to History' }).tap();
       await expect(page.getByTestId('game-summary-panel')).toBeVisible();
     });
   }

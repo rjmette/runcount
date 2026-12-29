@@ -96,7 +96,7 @@ describe('App end-game flow', () => {
       await userEvent.click(screen.getByRole('button', { name: 'End Game' }));
       expect(screen.getByRole('radio', { name: 'No winner' })).toBeChecked();
       await userEvent.click(screen.getByRole('radio', { name }));
-      await userEvent.click(screen.getAllByRole('button', { name: 'End Game' }).at(-1)!);
+      await userEvent.click(screen.getByRole('button', { name: 'Save to History' }));
       expect(await screen.findByText(name + ' wins')).toBeInTheDocument();
       expect(screen.getByText('Completed')).toBeInTheDocument();
     },
@@ -105,12 +105,8 @@ describe('App end-game flow', () => {
   test('ends a game manually without hitting the error boundary', async () => {
     await startGame();
 
-    // Open the End Game modal from the utility row, then confirm in the modal.
-    // (`getAllByRole` because both the row button and the modal confirm button match.)
-    const endGameButtons = screen.getAllByRole('button', { name: /^End Game$/i });
-    await userEvent.click(endGameButtons[0]);
-    const confirmButtons = await screen.findAllByRole('button', { name: /^End Game$/i });
-    await userEvent.click(confirmButtons[confirmButtons.length - 1]);
+    await userEvent.click(screen.getByRole('button', { name: 'End Game' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save to History' }));
 
     await waitFor(() => {
       // Manual end without anyone reaching target -> status is 'Ended', not 'Completed'.
