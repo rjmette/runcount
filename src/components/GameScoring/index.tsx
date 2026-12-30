@@ -175,6 +175,8 @@ const GameScoring: React.FC<GameScoringProps> = ({
         undefined,
         'Failed to update game history in the cloud. Your local history is intact.',
       ),
+    setGameWinner,
+    setMatchEndTime,
     setPlayerData,
     setActions,
     setActivePlayerIndex,

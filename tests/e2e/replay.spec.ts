@@ -115,3 +115,74 @@ test('corrects an earlier turn, syncs, reloads, undoes and replays through Histo
   await click('Close replay');
   expect(writes.length).toBe(count);
 });
+
+for (const reload of [false, true]) {
+  test(`undo a winning correction and finish manually ${reload ? 'after reload' : 'in place'}`, async ({
+    page,
+  }) => {
+    const click = (name: string) =>
+      page.getByRole('button', { name, exact: true }).click();
+    const read = (key: string): Promise<GameData | null> =>
+      page.evaluate(
+        (k) => JSON.parse(localStorage.getItem(k) ?? 'null')?.data ?? null,
+        key,
+      );
+    const active = 'guest:runcount_active_game';
+    await startNewGame(page, { playerTwoTarget: 10 });
+    await recordMiss(page, 14);
+    const opening = (await read(active))!;
+    const history = 'guest:runcount_game_' + opening.id;
+    await recordMiss(page, 9);
+    await click('Innings');
+    await click('Correct a score');
+    await page.getByLabel('Balls left after this shot').selectOption('4');
+    await click('Apply and end game');
+    await expect(page.getByText('Bob Wins!')).toBeVisible();
+    const won = await read(history);
+    expect(won).toMatchObject({
+      completed: true,
+      winner_id: 1,
+      endTime: expect.any(String),
+    });
+    expect(await read(active)).toBeNull();
+
+    await click('Close');
+    await click('Undo last action');
+    const reopened = await read(active);
+    expect(reopened).toMatchObject({
+      id: opening.id,
+      completed: false,
+      winner_id: null,
+      actions: opening.actions,
+      players: opening.players,
+      startTime: opening.startTime,
+    });
+    expect(reopened).not.toHaveProperty('endTime');
+    expect(await read(history)).toEqual(reopened);
+    const match = page.getByText(/^\d\d:\d\d:\d\d$/);
+    const turn = page.getByTestId('turn-timer');
+    const matchTime = await match.innerText();
+    const turnTime = await turn.innerText();
+    await expect(match).not.toHaveText(matchTime);
+    await expect(turn).not.toHaveText(turnTime);
+    await click('Innings');
+    await expect(page.getByRole('button', { name: 'Correct a score' })).toBeVisible();
+    await click('Close innings');
+
+    if (reload) await page.reload();
+    await expect(page.getByTestId('player-score-1')).toHaveText('0');
+    await click('End Game');
+    await page.getByRole('radio', { name: 'Alice' }).check();
+    await click('Save to History');
+    await expect(page.getByTestId('game-summary-panel')).toBeVisible();
+    expect(await read(active)).toBeNull();
+    const finished = await read(history);
+    expect(finished).toMatchObject({
+      completed: true,
+      winner_id: 0,
+      actions: opening.actions,
+      endTime: expect.any(String),
+    });
+    expect(finished?.endTime).not.toBe(won?.endTime);
+  });
+}
