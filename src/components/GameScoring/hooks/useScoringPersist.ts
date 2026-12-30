@@ -53,7 +53,8 @@ export const useScoringPersist = ({
           saveGameState,
           clearGameState,
           matchStartTime: toIso(matchStartTimeOverride ?? matchStartTime),
-          matchEndTime: toIso(matchEndTime ?? (completed ? new Date() : null)),
+          // Undo saves before React renders the cleared end time.
+          matchEndTime: completed ? toIso(matchEndTime ?? new Date()) : undefined,
           turnStartTime: toIso(turnStartTimeOverride ?? turnStartTime),
           gameId,
           players,

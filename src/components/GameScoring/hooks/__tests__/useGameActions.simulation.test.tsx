@@ -164,6 +164,8 @@ const useSimulationHarness = (breaker = 0): SimulationHarness => {
     actions,
     gameId: 'simulation-game',
     persistGame,
+    setGameWinner,
+    setMatchEndTime,
     setPlayerData,
     setActions,
     setActivePlayerIndex,
